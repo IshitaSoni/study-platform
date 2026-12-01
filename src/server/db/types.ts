@@ -1,424 +1,767 @@
-// Database types for supabase/migrations. Written by hand in the shape that
-// `pnpm db:types` (supabase gen types typescript --local) produces; once a local
-// Supabase stack is running, regenerate this file with that command.
-
 export type Json =
   | string
   | number
   | boolean
   | null
   | { [key: string]: Json | undefined }
-  | Json[];
-
-export type Level = "beginner" | "intermediate" | "advanced";
-export type PlanStatus = "active" | "paused" | "completed" | "abandoned";
-export type ActivityType = "video" | "quiz" | "rest" | "freeze";
-export type QuizKind = "section" | "on_demand";
+  | Json[]
 
 export type Database = {
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
+  __InternalSupabase: {
+    PostgrestVersion: "17.1"
+  }
+  graphql_public: {
+    Tables: {
+      [_ in never]: never
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      graphql: {
+        Args: {
+          extensions?: Json
+          operationName?: string
+          query?: string
+          variables?: Json
+        }
+        Returns: Json
+      }
+    }
+    Enums: {
+      [_ in never]: never
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
   public: {
     Tables: {
-      profiles: {
-        Row: {
-          id: string;
-          timezone: string;
-          daily_study_minutes: number;
-          created_at: string;
-          updated_at: string;
-        };
-        Insert: {
-          id: string;
-          timezone?: string;
-          daily_study_minutes?: number;
-          created_at?: string;
-          updated_at?: string;
-        };
-        Update: {
-          id?: string;
-          timezone?: string;
-          daily_study_minutes?: number;
-          created_at?: string;
-          updated_at?: string;
-        };
-        Relationships: [];
-      };
-      playlists: {
-        Row: {
-          id: string;
-          youtube_playlist_id: string;
-          title: string;
-          channel_title: string | null;
-          video_count: number;
-          total_duration_seconds: number;
-          fetched_at: string;
-        };
-        Insert: {
-          id?: string;
-          youtube_playlist_id: string;
-          title: string;
-          channel_title?: string | null;
-          video_count?: number;
-          total_duration_seconds?: number;
-          fetched_at?: string;
-        };
-        Update: {
-          id?: string;
-          youtube_playlist_id?: string;
-          title?: string;
-          channel_title?: string | null;
-          video_count?: number;
-          total_duration_seconds?: number;
-          fetched_at?: string;
-        };
-        Relationships: [];
-      };
-      videos: {
-        Row: {
-          id: string;
-          playlist_id: string;
-          youtube_video_id: string;
-          title: string;
-          duration_seconds: number;
-          position: number;
-          fetched_at: string;
-        };
-        Insert: {
-          id?: string;
-          playlist_id: string;
-          youtube_video_id: string;
-          title: string;
-          duration_seconds: number;
-          position: number;
-          fetched_at?: string;
-        };
-        Update: {
-          id?: string;
-          playlist_id?: string;
-          youtube_video_id?: string;
-          title?: string;
-          duration_seconds?: number;
-          position?: number;
-          fetched_at?: string;
-        };
-        Relationships: [];
-      };
-      plans: {
-        Row: {
-          id: string;
-          user_id: string;
-          playlist_id: string;
-          subject: string;
-          level: Level;
-          start_date: string;
-          duration_days: number;
-          daily_minutes: number;
-          status: PlanStatus;
-          created_at: string;
-          updated_at: string;
-        };
-        Insert: {
-          id?: string;
-          user_id: string;
-          playlist_id: string;
-          subject: string;
-          level: Level;
-          start_date: string;
-          duration_days: number;
-          daily_minutes: number;
-          status?: PlanStatus;
-          created_at?: string;
-          updated_at?: string;
-        };
-        Update: {
-          id?: string;
-          user_id?: string;
-          playlist_id?: string;
-          subject?: string;
-          level?: Level;
-          start_date?: string;
-          duration_days?: number;
-          daily_minutes?: number;
-          status?: PlanStatus;
-          created_at?: string;
-          updated_at?: string;
-        };
-        Relationships: [];
-      };
-      sections: {
-        Row: { id: string; plan_id: string; name: string; position: number };
-        Insert: { id?: string; plan_id: string; name: string; position: number };
-        Update: { id?: string; plan_id?: string; name?: string; position?: number };
-        Relationships: [];
-      };
-      section_videos: {
-        Row: { section_id: string; video_id: string; position: number };
-        Insert: { section_id: string; video_id: string; position: number };
-        Update: { section_id?: string; video_id?: string; position?: number };
-        Relationships: [];
-      };
-      day_goals: {
-        Row: {
-          id: string;
-          plan_id: string;
-          section_id: string | null;
-          goal_date: string;
-          is_buffer_day: boolean;
-          quiz_section_id: string | null;
-        };
-        Insert: {
-          id?: string;
-          plan_id: string;
-          section_id?: string | null;
-          goal_date: string;
-          is_buffer_day?: boolean;
-          quiz_section_id?: string | null;
-        };
-        Update: {
-          id?: string;
-          plan_id?: string;
-          section_id?: string | null;
-          goal_date?: string;
-          is_buffer_day?: boolean;
-          quiz_section_id?: string | null;
-        };
-        Relationships: [];
-      };
       day_goal_videos: {
         Row: {
-          id: string;
-          day_goal_id: string;
-          video_id: string;
-          position: number;
-          start_seconds: number | null;
-          end_seconds: number | null;
-        };
+          day_goal_id: string
+          end_seconds: number | null
+          id: string
+          position: number
+          start_seconds: number | null
+          video_id: string
+        }
         Insert: {
-          id?: string;
-          day_goal_id: string;
-          video_id: string;
-          position: number;
-          start_seconds?: number | null;
-          end_seconds?: number | null;
-        };
+          day_goal_id: string
+          end_seconds?: number | null
+          id?: string
+          position: number
+          start_seconds?: number | null
+          video_id: string
+        }
         Update: {
-          id?: string;
-          day_goal_id?: string;
-          video_id?: string;
-          position?: number;
-          start_seconds?: number | null;
-          end_seconds?: number | null;
-        };
-        Relationships: [];
-      };
-      progress: {
+          day_goal_id?: string
+          end_seconds?: number | null
+          id?: string
+          position?: number
+          start_seconds?: number | null
+          video_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "day_goal_videos_day_goal_id_fkey"
+            columns: ["day_goal_id"]
+            isOneToOne: false
+            referencedRelation: "day_goals"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "day_goal_videos_video_id_fkey"
+            columns: ["video_id"]
+            isOneToOne: false
+            referencedRelation: "videos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      day_goals: {
         Row: {
-          user_id: string;
-          video_id: string;
-          plan_id: string;
-          watched_seconds: number;
-          completed_at: string | null;
-          updated_at: string;
-        };
+          goal_date: string
+          id: string
+          is_buffer_day: boolean
+          plan_id: string
+          quiz_section_id: string | null
+          section_id: string | null
+        }
         Insert: {
-          user_id: string;
-          video_id: string;
-          plan_id: string;
-          watched_seconds?: number;
-          completed_at?: string | null;
-          updated_at?: string;
-        };
+          goal_date: string
+          id?: string
+          is_buffer_day?: boolean
+          plan_id: string
+          quiz_section_id?: string | null
+          section_id?: string | null
+        }
         Update: {
-          user_id?: string;
-          video_id?: string;
-          plan_id?: string;
-          watched_seconds?: number;
-          completed_at?: string | null;
-          updated_at?: string;
-        };
-        Relationships: [];
-      };
+          goal_date?: string
+          id?: string
+          is_buffer_day?: boolean
+          plan_id?: string
+          quiz_section_id?: string | null
+          section_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "day_goals_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "plans"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "day_goals_quiz_section_id_fkey"
+            columns: ["quiz_section_id"]
+            isOneToOne: false
+            referencedRelation: "sections"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "day_goals_section_id_fkey"
+            columns: ["section_id"]
+            isOneToOne: false
+            referencedRelation: "sections"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       notes: {
         Row: {
-          id: string;
-          user_id: string;
-          video_id: string;
-          plan_id: string;
-          content: Json;
-          referenced_timestamps: number[];
-          created_at: string;
-          updated_at: string;
-        };
+          content: Json
+          created_at: string
+          id: string
+          plan_id: string
+          referenced_timestamps: number[]
+          updated_at: string
+          user_id: string
+          video_id: string
+        }
         Insert: {
-          id?: string;
-          user_id: string;
-          video_id: string;
-          plan_id: string;
-          content?: Json;
-          referenced_timestamps?: number[];
-          created_at?: string;
-          updated_at?: string;
-        };
+          content?: Json
+          created_at?: string
+          id?: string
+          plan_id: string
+          referenced_timestamps?: number[]
+          updated_at?: string
+          user_id: string
+          video_id: string
+        }
         Update: {
-          id?: string;
-          user_id?: string;
-          video_id?: string;
-          plan_id?: string;
-          content?: Json;
-          referenced_timestamps?: number[];
-          created_at?: string;
-          updated_at?: string;
-        };
-        Relationships: [];
-      };
-      quizzes: {
+          content?: Json
+          created_at?: string
+          id?: string
+          plan_id?: string
+          referenced_timestamps?: number[]
+          updated_at?: string
+          user_id?: string
+          video_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notes_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "plans"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "notes_video_id_fkey"
+            columns: ["video_id"]
+            isOneToOne: false
+            referencedRelation: "videos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      plans: {
         Row: {
-          id: string;
-          playlist_id: string;
-          section_key: string;
-          section_name: string;
-          model: string;
-          created_at: string;
-        };
+          created_at: string
+          daily_minutes: number
+          duration_days: number
+          id: string
+          level: Database["public"]["Enums"]["level"]
+          playlist_id: string
+          start_date: string
+          status: Database["public"]["Enums"]["plan_status"]
+          subject: string
+          updated_at: string
+          user_id: string
+        }
         Insert: {
-          id?: string;
-          playlist_id: string;
-          section_key: string;
-          section_name: string;
-          model: string;
-          created_at?: string;
-        };
+          created_at?: string
+          daily_minutes: number
+          duration_days: number
+          id?: string
+          level: Database["public"]["Enums"]["level"]
+          playlist_id: string
+          start_date: string
+          status?: Database["public"]["Enums"]["plan_status"]
+          subject: string
+          updated_at?: string
+          user_id: string
+        }
         Update: {
-          id?: string;
-          playlist_id?: string;
-          section_key?: string;
-          section_name?: string;
-          model?: string;
-          created_at?: string;
-        };
-        Relationships: [];
-      };
-      questions: {
+          created_at?: string
+          daily_minutes?: number
+          duration_days?: number
+          id?: string
+          level?: Database["public"]["Enums"]["level"]
+          playlist_id?: string
+          start_date?: string
+          status?: Database["public"]["Enums"]["plan_status"]
+          subject?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "plans_playlist_id_fkey"
+            columns: ["playlist_id"]
+            isOneToOne: false
+            referencedRelation: "playlists"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      playlists: {
         Row: {
-          id: string;
-          quiz_id: string;
-          source_video_id: string;
-          timestamp_seconds: number;
-          question: string;
-          options: Json;
-          correct_index: number;
-          explanation: string;
-          position: number;
-        };
+          channel_title: string | null
+          fetched_at: string
+          id: string
+          title: string
+          total_duration_seconds: number
+          video_count: number
+          youtube_playlist_id: string
+        }
         Insert: {
-          id?: string;
-          quiz_id: string;
-          source_video_id: string;
-          timestamp_seconds?: number;
-          question: string;
-          options: Json;
-          correct_index: number;
-          explanation: string;
-          position: number;
-        };
+          channel_title?: string | null
+          fetched_at?: string
+          id?: string
+          title: string
+          total_duration_seconds?: number
+          video_count?: number
+          youtube_playlist_id: string
+        }
         Update: {
-          id?: string;
-          quiz_id?: string;
-          source_video_id?: string;
-          timestamp_seconds?: number;
-          question?: string;
-          options?: Json;
-          correct_index?: number;
-          explanation?: string;
-          position?: number;
-        };
-        Relationships: [];
-      };
-      quiz_attempts: {
+          channel_title?: string | null
+          fetched_at?: string
+          id?: string
+          title?: string
+          total_duration_seconds?: number
+          video_count?: number
+          youtube_playlist_id?: string
+        }
+        Relationships: []
+      }
+      profiles: {
         Row: {
-          id: string;
-          user_id: string;
-          quiz_id: string;
-          plan_id: string;
-          kind: QuizKind;
-          answers: Json;
-          score: number;
-          total: number;
-          taken_at: string;
-        };
+          created_at: string
+          daily_study_minutes: number
+          id: string
+          timezone: string
+          updated_at: string
+        }
         Insert: {
-          id?: string;
-          user_id: string;
-          quiz_id: string;
-          plan_id: string;
-          kind: QuizKind;
-          answers: Json;
-          score: number;
-          total: number;
-          taken_at?: string;
-        };
+          created_at?: string
+          daily_study_minutes?: number
+          id: string
+          timezone?: string
+          updated_at?: string
+        }
         Update: {
-          id?: string;
-          user_id?: string;
-          quiz_id?: string;
-          plan_id?: string;
-          kind?: QuizKind;
-          answers?: Json;
-          score?: number;
-          total?: number;
-          taken_at?: string;
-        };
-        Relationships: [];
-      };
+          created_at?: string
+          daily_study_minutes?: number
+          id?: string
+          timezone?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      progress: {
+        Row: {
+          completed_at: string | null
+          plan_id: string
+          updated_at: string
+          user_id: string
+          video_id: string
+          watched_seconds: number
+        }
+        Insert: {
+          completed_at?: string | null
+          plan_id: string
+          updated_at?: string
+          user_id: string
+          video_id: string
+          watched_seconds?: number
+        }
+        Update: {
+          completed_at?: string | null
+          plan_id?: string
+          updated_at?: string
+          user_id?: string
+          video_id?: string
+          watched_seconds?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "progress_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "plans"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "progress_video_id_fkey"
+            columns: ["video_id"]
+            isOneToOne: false
+            referencedRelation: "videos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       question_reports: {
         Row: {
-          id: string;
-          user_id: string;
-          question_id: string;
-          reason: string | null;
-          created_at: string;
-        };
+          created_at: string
+          id: string
+          question_id: string
+          reason: string | null
+          user_id: string
+        }
         Insert: {
-          id?: string;
-          user_id: string;
-          question_id: string;
-          reason?: string | null;
-          created_at?: string;
-        };
+          created_at?: string
+          id?: string
+          question_id: string
+          reason?: string | null
+          user_id: string
+        }
         Update: {
-          id?: string;
-          user_id?: string;
-          question_id?: string;
-          reason?: string | null;
-          created_at?: string;
-        };
-        Relationships: [];
-      };
+          created_at?: string
+          id?: string
+          question_id?: string
+          reason?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "question_reports_question_id_fkey"
+            columns: ["question_id"]
+            isOneToOne: false
+            referencedRelation: "questions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      questions: {
+        Row: {
+          correct_index: number
+          explanation: string
+          id: string
+          options: Json
+          position: number
+          question: string
+          quiz_id: string
+          source_video_id: string
+          timestamp_seconds: number
+        }
+        Insert: {
+          correct_index: number
+          explanation: string
+          id?: string
+          options: Json
+          position: number
+          question: string
+          quiz_id: string
+          source_video_id: string
+          timestamp_seconds?: number
+        }
+        Update: {
+          correct_index?: number
+          explanation?: string
+          id?: string
+          options?: Json
+          position?: number
+          question?: string
+          quiz_id?: string
+          source_video_id?: string
+          timestamp_seconds?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "questions_quiz_id_fkey"
+            columns: ["quiz_id"]
+            isOneToOne: false
+            referencedRelation: "quizzes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "questions_source_video_id_fkey"
+            columns: ["source_video_id"]
+            isOneToOne: false
+            referencedRelation: "videos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      quiz_attempts: {
+        Row: {
+          answers: Json
+          id: string
+          kind: Database["public"]["Enums"]["quiz_kind"]
+          plan_id: string
+          quiz_id: string
+          score: number
+          taken_at: string
+          total: number
+          user_id: string
+        }
+        Insert: {
+          answers: Json
+          id?: string
+          kind: Database["public"]["Enums"]["quiz_kind"]
+          plan_id: string
+          quiz_id: string
+          score: number
+          taken_at?: string
+          total: number
+          user_id: string
+        }
+        Update: {
+          answers?: Json
+          id?: string
+          kind?: Database["public"]["Enums"]["quiz_kind"]
+          plan_id?: string
+          quiz_id?: string
+          score?: number
+          taken_at?: string
+          total?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quiz_attempts_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "plans"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "quiz_attempts_quiz_id_fkey"
+            columns: ["quiz_id"]
+            isOneToOne: false
+            referencedRelation: "quizzes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      quizzes: {
+        Row: {
+          created_at: string
+          id: string
+          model: string
+          playlist_id: string
+          section_key: string
+          section_name: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          model: string
+          playlist_id: string
+          section_key: string
+          section_name: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          model?: string
+          playlist_id?: string
+          section_key?: string
+          section_name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quizzes_playlist_id_fkey"
+            columns: ["playlist_id"]
+            isOneToOne: false
+            referencedRelation: "playlists"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      section_videos: {
+        Row: {
+          position: number
+          section_id: string
+          video_id: string
+        }
+        Insert: {
+          position: number
+          section_id: string
+          video_id: string
+        }
+        Update: {
+          position?: number
+          section_id?: string
+          video_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "section_videos_section_id_fkey"
+            columns: ["section_id"]
+            isOneToOne: false
+            referencedRelation: "sections"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "section_videos_video_id_fkey"
+            columns: ["video_id"]
+            isOneToOne: false
+            referencedRelation: "videos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sections: {
+        Row: {
+          id: string
+          name: string
+          plan_id: string
+          position: number
+        }
+        Insert: {
+          id?: string
+          name: string
+          plan_id: string
+          position: number
+        }
+        Update: {
+          id?: string
+          name?: string
+          plan_id?: string
+          position?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sections_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "plans"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       streak_days: {
-        Row: { user_id: string; day: string; activity: ActivityType; created_at: string };
-        Insert: { user_id: string; day: string; activity: ActivityType; created_at?: string };
-        Update: { user_id?: string; day?: string; activity?: ActivityType; created_at?: string };
-        Relationships: [];
-      };
-    };
-    Views: { [_ in never]: never };
+        Row: {
+          activity: Database["public"]["Enums"]["activity_type"]
+          created_at: string
+          day: string
+          user_id: string
+        }
+        Insert: {
+          activity: Database["public"]["Enums"]["activity_type"]
+          created_at?: string
+          day: string
+          user_id: string
+        }
+        Update: {
+          activity?: Database["public"]["Enums"]["activity_type"]
+          created_at?: string
+          day?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      videos: {
+        Row: {
+          duration_seconds: number
+          fetched_at: string
+          id: string
+          playlist_id: string
+          position: number
+          title: string
+          youtube_video_id: string
+        }
+        Insert: {
+          duration_seconds: number
+          fetched_at?: string
+          id?: string
+          playlist_id: string
+          position: number
+          title: string
+          youtube_video_id: string
+        }
+        Update: {
+          duration_seconds?: number
+          fetched_at?: string
+          id?: string
+          playlist_id?: string
+          position?: number
+          title?: string
+          youtube_video_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "videos_playlist_id_fkey"
+            columns: ["playlist_id"]
+            isOneToOne: false
+            referencedRelation: "playlists"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+    }
+    Views: {
+      [_ in never]: never
+    }
     Functions: {
-      owns_plan: { Args: { p_plan_id: string }; Returns: boolean };
-      owns_section: { Args: { p_section_id: string }; Returns: boolean };
-      owns_day_goal: { Args: { p_day_goal_id: string }; Returns: boolean };
-    };
+      owns_day_goal: { Args: { p_day_goal_id: string }; Returns: boolean }
+      owns_plan: { Args: { p_plan_id: string }; Returns: boolean }
+      owns_section: { Args: { p_section_id: string }; Returns: boolean }
+    }
     Enums: {
-      level: Level;
-      plan_status: PlanStatus;
-      activity_type: ActivityType;
-      quiz_kind: QuizKind;
-    };
-    CompositeTypes: { [_ in never]: never };
-  };
-};
+      activity_type: "video" | "quiz" | "rest" | "freeze"
+      level: "beginner" | "intermediate" | "advanced"
+      plan_status: "active" | "paused" | "completed" | "abandoned"
+      quiz_kind: "section" | "on_demand"
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
+}
 
-export type Tables<T extends keyof Database["public"]["Tables"]> =
-  Database["public"]["Tables"][T]["Row"];
-export type TablesInsert<T extends keyof Database["public"]["Tables"]> =
-  Database["public"]["Tables"][T]["Insert"];
-export type TablesUpdate<T extends keyof Database["public"]["Tables"]> =
-  Database["public"]["Tables"][T]["Update"];
+type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])
+    ? (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+        Row: infer R
+      }
+      ? R
+      : never
+    : never
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Insert: infer I
+      }
+      ? I
+      : never
+    : never
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Update: infer U
+      }
+      ? U
+      : never
+    : never
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never) = never,
+> = DefaultSchemaEnumNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+    ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+    : never
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never) = never,
+> = PublicCompositeTypeNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+    : never
+
+export const Constants = {
+  graphql_public: {
+    Enums: {},
+  },
+  public: {
+    Enums: {
+      activity_type: ["video", "quiz", "rest", "freeze"],
+      level: ["beginner", "intermediate", "advanced"],
+      plan_status: ["active", "paused", "completed", "abandoned"],
+      quiz_kind: ["section", "on_demand"],
+    },
+  },
+} as const
