@@ -39,14 +39,14 @@ The v1 goal is that a student who starts a plan finishes it, and learns somethin
 
 **Success metrics**
 
-| Metric | Definition | Target (first 3 months after launch) |
-| --- | --- | --- |
-| Plan activation | Signups who generate a plan | 70% |
-| Day-7 retention | Users active on day 7 after first plan | 35% |
-| Plan completion | Plans finished within 1.25x planned duration | 25% |
-| Quiz engagement | Active users taking at least 1 quiz per week | 50% |
-| Notes usage | Active users who write notes in a session | 40% |
-| Median streak | Median longest streak among active users | 5 days |
+| Metric          | Definition                                   | Target (first 3 months after launch) |
+| --------------- | -------------------------------------------- | ------------------------------------ |
+| Plan activation | Signups who generate a plan                  | 70%                                  |
+| Day-7 retention | Users active on day 7 after first plan       | 35%                                  |
+| Plan completion | Plans finished within 1.25x planned duration | 25%                                  |
+| Quiz engagement | Active users taking at least 1 quiz per week | 50%                                  |
+| Notes usage     | Active users who write notes in a session    | 40%                                  |
+| Median streak   | Median longest streak among active users     | 5 days                               |
 
 Targets are initial hypotheses to be revised after the beta.
 
@@ -54,11 +54,11 @@ Targets are initial hypotheses to be revised after the beta.
 
 The product serves three student types who all learn from free video but need structure.
 
-| Persona | Situation | What they need |
-| --- | --- | --- |
-| Semester student | Has 4 to 8 weeks before exams and a syllabus to cover | Playlists matched to the syllabus topics, with a plan that fits the exam date |
-| Skill builder | Wants to learn ML, web development or DSA alongside college | A realistic daily load (for example 1 to 2 hours) and proof of progress |
-| Competitive exam aspirant | Follows long playlists for a fixed exam date | Strict pacing, revision days and frequent quizzes |
+| Persona                   | Situation                                                   | What they need                                                                |
+| ------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Semester student          | Has 4 to 8 weeks before exams and a syllabus to cover       | Playlists matched to the syllabus topics, with a plan that fits the exam date |
+| Skill builder             | Wants to learn ML, web development or DSA alongside college | A realistic daily load (for example 1 to 2 hours) and proof of progress       |
+| Competitive exam aspirant | Follows long playlists for a fixed exam date                | Strict pacing, revision days and frequent quizzes                             |
 
 **Example story: "Learn ML in 30 days"**
 
@@ -68,11 +68,11 @@ Ananya, a third-year student, types "Machine Learning" and "30 days". She tells 
 
 Build a responsive website first, then a mobile app once the core loop proves itself.
 
-| Phase | Platform | Scope |
-| --- | --- | --- |
+| Phase   | Platform                                                      | Scope                                                                                                 |
+| ------- | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | 1 (MVP) | Responsive website (desktop first, usable on mobile browsers) | Plan generator, learning hub with video and notes, streak calendar, AI quiz, email and Google sign-in |
-| 2 | Installable web app (PWA) | Reminders via web push, offline notes, home-screen install |
-| 3 | Native mobile app (iOS and Android) | Push notifications, widgets for streaks, better note-taking on small screens |
+| 2       | Installable web app (PWA)                                     | Reminders via web push, offline notes, home-screen install                                            |
+| 3       | Native mobile app (iOS and Android)                           | Push notifications, widgets for streaks, better note-taking on small screens                          |
 
 **Why web first.** Students mostly study on laptops, notes need a keyboard, and a web launch avoids app store review while the product is still changing. The PWA step is a low-cost bridge before committing to native apps.
 
@@ -140,29 +140,29 @@ Four core features make up the MVP; the rest are phase 2 and later. Priority: P0
 
 ### 6.5 Supporting features
 
-| Feature | Priority | Notes |
-| --- | --- | --- |
-| Google and email sign-in | P0 | Passwordless email link plus Google |
-| Dashboard with all active subjects | P0 | Today's goals across subjects |
-| Playlist quality signals | P0 | Length, recency, views, like ratio, channel size |
-| Multiple subjects at once | P1 | Daily goals merged into one view |
-| Spaced-repetition revision days | P1 | Auto-added before section quizzes |
-| Progress sharing card | P2 | Shareable image of the streak |
-| Study buddy and leaderboards | P2 | Optional, privacy-first |
-| Mobile app and PWA reminders | P2 | See scope section |
+| Feature                            | Priority | Notes                                            |
+| ---------------------------------- | -------- | ------------------------------------------------ |
+| Google and email sign-in           | P0       | Passwordless email link plus Google              |
+| Dashboard with all active subjects | P0       | Today's goals across subjects                    |
+| Playlist quality signals           | P0       | Length, recency, views, like ratio, channel size |
+| Multiple subjects at once          | P1       | Daily goals merged into one view                 |
+| Spaced-repetition revision days    | P1       | Auto-added before section quizzes                |
+| Progress sharing card              | P2       | Shareable image of the streak                    |
+| Study buddy and leaderboards       | P2       | Optional, privacy-first                          |
+| Mobile app and PWA reminders       | P2       | See scope section                                |
 
 ### 6.6 Free tier (proposal)
 
 Put the free limit on what costs money to run (AI generation), never on what builds the habit (notes, streaks, progress).
 
-| Capability | Free | Paid (later) |
-| --- | --- | --- |
-| Active plans | 1 at a time | Unlimited |
-| Learning hub, notes, streak calendar | Unlimited | Unlimited |
-| Plan re-balancing after missed days | Unlimited | Unlimited |
-| Section-end quizzes | Included for the active plan | Included |
-| Extra on-demand quizzes | 3 per week | Unlimited |
-| Quizzes built from your own notes | Not included | Included |
+| Capability                           | Free                         | Paid (later) |
+| ------------------------------------ | ---------------------------- | ------------ |
+| Active plans                         | 1 at a time                  | Unlimited    |
+| Learning hub, notes, streak calendar | Unlimited                    | Unlimited    |
+| Plan re-balancing after missed days  | Unlimited                    | Unlimited    |
+| Section-end quizzes                  | Included for the active plan | Included     |
+| Extra on-demand quizzes              | 3 per week                   | Unlimited    |
+| Quizzes built from your own notes    | Not included                 | Included     |
 
 A student is never cut off mid-course: the limit applies to starting a second plan, not to finishing the first. Section quizzes are cached per playlist, so they cost little to include. These numbers are starting points to tune after the beta.
 
@@ -201,36 +201,36 @@ The student's browser talks only to our backend and to the YouTube player; the b
 
 **Recommended stack (MVP)**
 
-| Layer | Choice | Why |
-| --- | --- | --- |
-| Frontend | Next.js (React) with TypeScript, Tailwind CSS, shadcn/ui | One codebase for pages and API routes; large talent pool; reusable in React Native later |
-| Video playback | YouTube IFrame Player API | The compliant way to embed video; exposes current time for timestamped notes and events for progress tracking |
-| Notes editor | Tiptap (rich text) | Block editing, autosave, custom timestamp nodes |
-| Backend | Next.js API routes plus a Node worker (BullMQ) for background jobs | Plan generation and syncs run in the background |
-| Database | PostgreSQL (Supabase) | Relational data fits plans, progress and streaks; row-level security protects user notes |
-| Auth | Supabase Auth (Google and email link) | Fast to ship, secure defaults |
-| Cache and rate limits | Redis (Upstash) | Cache YouTube responses and LLM outputs, protect API quota |
-| YouTube data | YouTube Data API v3 (playlists, playlistItems, videos) | Official source for titles, durations and stats |
-| AI | LLM API (Claude) with structured JSON outputs | Playlist relevance, sectioning, quiz generation, quiz validation |
-| Email | Resend or Postmark | Streak reminders and sign-in links |
-| Analytics and errors | PostHog, Sentry | Funnels, retention and bug tracking |
-| Hosting | Vercel (web) and Supabase (data) | Zero-ops deploys and preview environments |
-| Later: mobile | React Native with Expo | Shares types and API client with the web app |
+| Layer                 | Choice                                                             | Why                                                                                                           |
+| --------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| Frontend              | Next.js (React) with TypeScript, Tailwind CSS, shadcn/ui           | One codebase for pages and API routes; large talent pool; reusable in React Native later                      |
+| Video playback        | YouTube IFrame Player API                                          | The compliant way to embed video; exposes current time for timestamped notes and events for progress tracking |
+| Notes editor          | Tiptap (rich text)                                                 | Block editing, autosave, custom timestamp nodes                                                               |
+| Backend               | Next.js API routes plus a Node worker (BullMQ) for background jobs | Plan generation and syncs run in the background                                                               |
+| Database              | PostgreSQL (Supabase)                                              | Relational data fits plans, progress and streaks; row-level security protects user notes                      |
+| Auth                  | Supabase Auth (Google and email link)                              | Fast to ship, secure defaults                                                                                 |
+| Cache and rate limits | Redis (Upstash)                                                    | Cache YouTube responses and LLM outputs, protect API quota                                                    |
+| YouTube data          | YouTube Data API v3 (playlists, playlistItems, videos)             | Official source for titles, durations and stats                                                               |
+| AI                    | LLM API (Gemini) with structured JSON outputs                      | Playlist relevance, sectioning, quiz generation, quiz validation                                              |
+| Email                 | Resend or Postmark                                                 | Streak reminders and sign-in links                                                                            |
+| Analytics and errors  | PostHog, Sentry                                                    | Funnels, retention and bug tracking                                                                           |
+| Hosting               | Vercel (web) and Supabase (data)                                   | Zero-ops deploys and preview environments                                                                     |
+| Later: mobile         | React Native with Expo                                             | Shares types and API client with the web app                                                                  |
 
 **Data model (main entities)**
 
-| Entity | Key fields |
-| --- | --- |
-| User | id, email, timezone, daily study minutes |
-| Plan | user, subject, level, start date, duration, status, source playlist |
-| Section | plan, name, order |
-| DayGoal | plan, section, date, list of videos, quiz slot |
-| Video | YouTube video id, title, duration, playlist position |
-| Progress | user, video, completed at, watched seconds |
-| Note | user, video, plan, rich-text content, timestamps referenced |
+| Entity            | Key fields                                                                     |
+| ----------------- | ------------------------------------------------------------------------------ |
+| User              | id, email, timezone, daily study minutes                                       |
+| Plan              | user, subject, level, start date, duration, status, source playlist            |
+| Section           | plan, name, order                                                              |
+| DayGoal           | plan, section, date, list of videos, quiz slot                                 |
+| Video             | YouTube video id, title, duration, playlist position                           |
+| Progress          | user, video, completed at, watched seconds                                     |
+| Note              | user, video, plan, rich-text content, timestamps referenced                    |
 | Quiz and Question | section, source videos, question, options, answer, explanation, timestamp link |
-| QuizAttempt | user, quiz, answers, score, taken at |
-| StreakDay | user, date, activity type (video, quiz, rest) |
+| QuizAttempt       | user, quiz, answers, score, taken at                                           |
+| StreakDay         | user, date, activity type (video, quiz, rest)                                  |
 
 **AI quiz approach.** For each completed section, the worker gathers the section's video titles, descriptions, chapters, transcript where one is legitimately available, and optionally the student's notes. The LLM returns structured questions with the source video and timestamp. A second pass checks that each question has exactly one defensible answer and is supported by the source text; questions that fail are dropped. Quizzes are cached per section so identical playlists are not regenerated for every student.
 
@@ -240,14 +240,14 @@ The biggest risks are dependence on YouTube's API rules and quota, and the relia
 
 **Non-functional requirements**
 
-| Area | Requirement |
-| --- | --- |
-| Performance | Page load under 2.5s on a mid-range phone over 4G; plan generation under 60s |
-| Availability | 99.5% uptime target for MVP |
-| Security | HTTPS everywhere, hashed sessions, row-level access so users only see their own notes, encrypted backups |
-| Privacy | Collect only what is needed; allow account and data deletion and notes export |
-| Accessibility | WCAG 2.1 AA, keyboard navigation, captions via the YouTube player |
-| Scalability | Support 10,000 monthly active users on the MVP stack without re-architecture |
+| Area          | Requirement                                                                                              |
+| ------------- | -------------------------------------------------------------------------------------------------------- |
+| Performance   | Page load under 2.5s on a mid-range phone over 4G; plan generation under 60s                             |
+| Availability  | 99.5% uptime target for MVP                                                                              |
+| Security      | HTTPS everywhere, hashed sessions, row-level access so users only see their own notes, encrypted backups |
+| Privacy       | Collect only what is needed; allow account and data deletion and notes export                            |
+| Accessibility | WCAG 2.1 AA, keyboard navigation, captions via the YouTube player                                        |
+| Scalability   | Support 10,000 monthly active users on the MVP stack without re-architecture                             |
 
 **Compliance to verify before launch**
 
@@ -257,14 +257,14 @@ The biggest risks are dependence on YouTube's API rules and quota, and the relia
 
 **Risks and mitigations**
 
-| Risk | Impact | Mitigation |
-| --- | --- | --- |
-| YouTube API quota exhausted (default is 10,000 units a day; a search call costs 100 units) | Plan generation fails at scale | Cache aggressively, prefer a curated seed list, minimise search calls, apply early for a quota extension |
-| No official access to video transcripts for videos we do not own | Quizzes are less accurate | Use titles, descriptions, chapters and the student's own notes first; evaluate licensed transcript sources; offer transcript upload as a fallback |
-| LLM writes wrong or ambiguous quiz questions | Students learn incorrect facts, trust drops | Ground questions in source text, have a second model pass validate each question, add a report button, sample-review weekly |
-| Playlists get deleted or edited | Plans break mid-way | Daily sync job, show a clear notice, offer an automatic replacement video |
-| Streak pressure causes anxiety or cheating | Wellbeing and retention harm | Rest days, streak freeze, and rewards for consistency rather than for volume |
-| LLM cost grows with users | Margin pressure | Cache plan and quiz outputs per playlist section, use a smaller model for routine tasks, set per-user daily limits |
+| Risk                                                                                       | Impact                                      | Mitigation                                                                                                                                        |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| YouTube API quota exhausted (default is 10,000 units a day; a search call costs 100 units) | Plan generation fails at scale              | Cache aggressively, prefer a curated seed list, minimise search calls, apply early for a quota extension                                          |
+| No official access to video transcripts for videos we do not own                           | Quizzes are less accurate                   | Use titles, descriptions, chapters and the student's own notes first; evaluate licensed transcript sources; offer transcript upload as a fallback |
+| LLM writes wrong or ambiguous quiz questions                                               | Students learn incorrect facts, trust drops | Ground questions in source text, have a second model pass validate each question, add a report button, sample-review weekly                       |
+| Playlists get deleted or edited                                                            | Plans break mid-way                         | Daily sync job, show a clear notice, offer an automatic replacement video                                                                         |
+| Streak pressure causes anxiety or cheating                                                 | Wellbeing and retention harm                | Rest days, streak freeze, and rewards for consistency rather than for volume                                                                      |
+| LLM cost grows with users                                                                  | Margin pressure                             | Cache plan and quiz outputs per playlist section, use a smaller model for routine tasks, set per-user daily limits                                |
 
 ## 10. Roadmap, team and open questions
 
@@ -276,12 +276,12 @@ Phase 1 (highlighted) is the build; the web MVP is the only part committed in de
 
 **Team for phases 0 to 3**
 
-| Role | Commitment | Responsibility |
-| --- | --- | --- |
-| Full-stack engineer (lead) | Full time | Backend, plan and quiz engines, YouTube and LLM integrations |
-| Frontend engineer | Full time | Learning hub, notes editor, calendar, dashboard |
-| Product designer | Part time | Flows, visual design, usability tests with students |
-| Product owner | Part time | Priorities, playlist curation, student research, metrics |
+| Role                       | Commitment | Responsibility                                               |
+| -------------------------- | ---------- | ------------------------------------------------------------ |
+| Full-stack engineer (lead) | Full time  | Backend, plan and quiz engines, YouTube and LLM integrations |
+| Frontend engineer          | Full time  | Learning hub, notes editor, calendar, dashboard              |
+| Product designer           | Part time  | Flows, visual design, usability tests with students          |
+| Product owner              | Part time  | Priorities, playlist curation, student research, metrics     |
 
 **Open questions**
 
