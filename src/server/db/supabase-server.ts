@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { connection } from "next/server";
 import { supabaseEnv } from "@/lib/supabase/env";
 import type { Database } from "./types";
 
@@ -8,6 +9,9 @@ import type { Database } from "./types";
  * applies. Create a new one for every request.
  */
 export async function createClient() {
+  // Supabase reads the clock to check session expiry, so wait for a real request.
+  // cookies() alone is not enough: it also resolves during runtime prerendering.
+  await connection();
   const cookieStore = await cookies();
   const { url, anonKey } = supabaseEnv();
 
