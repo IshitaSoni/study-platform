@@ -94,12 +94,18 @@ describe('claude provider', () => {
 
 describe('getProviderFromEnv', () => {
   it('defaults to Gemini and needs its key', () => {
-    expect(getProviderFromEnv({ GEMINI_API_KEY: 'k' }).name).toBe('gemini')
+    expect(getProviderFromEnv({ GEMINI_API_KEY: 'k', GEMINI_MODEL: 'm' }).name).toBe('gemini')
     expect(() => getProviderFromEnv({})).toThrow('GEMINI_API_KEY')
   })
 
+  it('has no built-in model name, so a retired model cannot be used by accident', () => {
+    expect(() => getProviderFromEnv({ GEMINI_API_KEY: 'k' })).toThrow('GEMINI_MODEL')
+    expect(() => getProviderFromEnv({ AI_PROVIDER: 'claude', ANTHROPIC_API_KEY: 'k' })).toThrow('ANTHROPIC_MODEL')
+  })
+
   it('can switch to Claude with one variable', () => {
-    expect(getProviderFromEnv({ AI_PROVIDER: 'claude', ANTHROPIC_API_KEY: 'k' }).name).toBe('claude')
+    const env = { AI_PROVIDER: 'claude', ANTHROPIC_API_KEY: 'k', ANTHROPIC_MODEL: 'm' }
+    expect(getProviderFromEnv(env).name).toBe('claude')
     expect(() => getProviderFromEnv({ AI_PROVIDER: 'claude' })).toThrow('ANTHROPIC_API_KEY')
   })
 

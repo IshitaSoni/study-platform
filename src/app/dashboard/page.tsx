@@ -33,7 +33,7 @@ async function Dashboard() {
       ) : (
         <div className="grid justify-items-center gap-3 rounded-xl border border-dashed p-8">
           <p>No plans yet</p>
-          <Link href="/#plan" className={buttonVariants({ size: "lg" })}>
+          <Link href="/plans/new" className={buttonVariants({ size: "lg" })}>
             Create a plan
           </Link>
         </div>

@@ -2,10 +2,17 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { supabaseEnv } from "./env";
 
+// Pages that need a signed-in student. Each one also checks the user itself.
+const PROTECTED_PREFIXES = ["/dashboard", "/plans"];
+
+function isProtected(pathname: string) {
+  return PROTECTED_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+}
+
 /**
  * Refreshes the auth session and writes the new cookies to both the request
  * (for this render) and the response (for the browser). It also sends signed-out
- * visitors away from /dashboard with a real HTTP redirect. That is only an early
+ * visitors away from protected pages with a real HTTP redirect. That is only an early
  * exit: every protected page still verifies the user itself.
  */
 export async function updateSession(request: NextRequest) {
@@ -32,7 +39,7 @@ export async function updateSession(request: NextRequest) {
   // Must run straight after creating the client, with nothing in between.
   const { data } = await supabase.auth.getClaims();
 
-  if (!data?.claims && request.nextUrl.pathname.startsWith("/dashboard")) {
+  if (!data?.claims && isProtected(request.nextUrl.pathname)) {
     const redirect = NextResponse.redirect(new URL("/login", request.url));
     // Keep any cookie changes (such as clearing an expired session).
     response.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));
