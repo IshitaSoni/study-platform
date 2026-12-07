@@ -15,7 +15,7 @@ export function ActivePlanNotice({ plan, message }: { plan: ActivePlanRef | null
       {plan && (
         <p>
           <Link
-            href={`/dashboard#plan-${plan.id}`}
+            href={`/plans/${plan.id}`}
             className="rounded font-medium underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
           >
             Go to {plan.subject}

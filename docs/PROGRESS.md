@@ -6,6 +6,8 @@
 - Core logic pack: scheduler, sections, ranking, streaks, quiz filter and pipeline, AI providers, YouTube client.
 - Plan creation: signed-in students enter a subject, days, daily minutes and level at `/plans/new`, get ranked playlist suggestions, choose one, preview the sections and day-by-day schedule (with options when it does not fit), and save it.
 - Free tier: one active plan, checked in server code and enforced by the database (migration `20261208090000_one_active_plan_per_student.sql`; push it with `pnpm db:migrate` after reviewing it).
+- Plan page `/plans/[id]` with Pause, Resume and Mark as finished, each with a confirmation step. Dashboard groups plans into Active, Paused plans and Completed. At most 3 paused plans. Resuming rebuilds the rest of the schedule from today with `rebalanceSchedule`. Needs migration `20261209090000_plan_status_changes.sql` (status history and rules in the database); push it before using these pages, then regenerate `src/server/db/types.ts` (the new table was added to it by hand).
+- Streak maths: days when no plan was active (paused or finished) are never missed (`isPlanDay` in `features/streaks/streaks.ts`, built from `activePeriods` in `features/plans/timeline.ts`). The streak calendar UI must pass it.
 
 ## Before deployment (do not skip)
 
@@ -16,5 +18,5 @@
 
 ## Next
 
-- Learning hub (video, notes, marking videos complete), streak calendar, quizzes.
+- Learning hub (video, notes, marking videos complete), streak calendar (pass `isPlanDay`), quizzes.
 - Pasting your own playlist link (PRD 6.1) and editing a saved plan (shift days, rest days).

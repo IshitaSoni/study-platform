@@ -2,16 +2,14 @@
 
 import { randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
-import { toLocalDate } from "@/lib/dates";
 import { getProviderFromEnv, logAiFailure, type LlmProvider } from "@/server/ai";
 import { getUsageLimiter, withDailyCap } from "@/server/ai/usage";
 import { getCache } from "@/server/cache";
 import { getVerifiedUser } from "@/server/db/auth";
 import { ServiceKeyMissingError, saveCatalogue } from "@/server/db/catalogue";
 import { ActivePlanLimitError, createPlanTree } from "@/server/db/plans";
-import { getTimezone } from "@/server/db/profiles";
 import { fetchPlaylist, type PlaylistData } from "@/server/youtube/client";
-import { isValidTimeZone } from "../auth/timezone";
+import { localToday } from "./local-today";
 import { buildPlan, planRows, previewData, type BuiltPlan, type PlanPreviewData } from "./build-plan";
 import { SIGNED_OUT_MESSAGE, SetupError, aiFailureMessage, planErrorMessage } from "./messages";
 import { proposeSections } from "./propose-sections";
@@ -39,11 +37,6 @@ export type CreateState = { status: "error"; message: string };
 
 const showSetupDetail = process.env.NODE_ENV !== "production";
 const SORRY = "Those choices do not work together. Please start again from the suggestions.";
-
-async function today(userId: string) {
-  const timezone = await getTimezone(userId);
-  return toLocalDate(new Date(), timezone && isValidTimeZone(timezone) ? timezone : "UTC");
-}
 
 function aiProvider(userId: string): LlmProvider {
   try {
@@ -102,7 +95,7 @@ async function prepare(raw: unknown): Promise<Prepared> {
     aiFailure = proposed.failure;
   }
 
-  const startDate = await today(user.id);
+  const startDate = await localToday(user.id);
   const built = buildPlan({
     videos: playlist.videos.map((v) => ({ id: v.id, title: v.title, durationSec: v.durationSec })),
     sections,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MAX_PAUSED_PLANS } from "./limits";
-import { planTransition, type PlanAction, type PlanStatus, type TransitionContext } from "./status";
+import { availableActions, planTransition, type PlanAction, type PlanStatus, type TransitionContext } from "./status";
 
 const free: TransitionContext = { tier: "free", otherActivePlans: [], otherPausedCount: 0 };
 const other = { id: "p2", subject: "Biology" };
@@ -57,5 +57,14 @@ describe("planTransition", () => {
     const busy = { ...free, otherActivePlans: [other] };
     expect(planTransition("paused", "finish", busy).ok).toBe(true);
     expect(planTransition("active", "pause", busy).ok).toBe(true);
+  });
+});
+
+describe("availableActions", () => {
+  it("offers the buttons each status allows", () => {
+    expect(availableActions("active")).toEqual(["pause", "finish"]);
+    expect(availableActions("paused")).toEqual(["resume", "finish"]);
+    expect(availableActions("completed")).toEqual([]);
+    expect(availableActions("abandoned")).toEqual([]);
   });
 });

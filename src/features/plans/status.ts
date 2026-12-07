@@ -74,3 +74,9 @@ export function planTransition(
 
   return { ok: true, to };
 }
+
+/** Buttons to show for a plan. The limits are checked when one is pressed. */
+export function availableActions(status: PlanStatus): PlanAction[] {
+  const open: TransitionContext = { tier: "paid", otherActivePlans: [], otherPausedCount: 0 };
+  return (["resume", "pause", "finish"] as const).filter((action) => planTransition(status, action, open).ok);
+}

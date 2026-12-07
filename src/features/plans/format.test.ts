@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDuration, playlistUrl } from "./format";
+import { formatDuration, playlistUrl, formatTimestamp } from "./format";
 
 describe("formatDuration", () => {
   it.each([
@@ -20,5 +20,13 @@ describe("playlistUrl", () => {
   });
   it("escapes anything unusual in an id", () => {
     expect(playlistUrl("a&b=c")).toBe("https://www.youtube.com/playlist?list=a%26b%3Dc");
+  });
+});
+
+describe("formatTimestamp", () => {
+  it("shows minutes and seconds, and hours when needed", () => {
+    expect(formatTimestamp(0)).toBe("0:00");
+    expect(formatTimestamp(245)).toBe("4:05");
+    expect(formatTimestamp(3723)).toBe("1:02:03");
   });
 });
