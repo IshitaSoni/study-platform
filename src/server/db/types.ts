@@ -178,6 +178,41 @@ export type Database = {
           },
         ]
       }
+      plan_status_changes: {
+        Row: {
+          changed_at: string
+          changed_on: string
+          id: string
+          plan_id: string
+          seq: number
+          status: Database["public"]["Enums"]["plan_status"]
+        }
+        Insert: {
+          changed_at?: string
+          changed_on: string
+          id?: string
+          plan_id: string
+          seq?: never
+          status: Database["public"]["Enums"]["plan_status"]
+        }
+        Update: {
+          changed_at?: string
+          changed_on?: string
+          id?: string
+          plan_id?: string
+          seq?: never
+          status?: Database["public"]["Enums"]["plan_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "plan_status_changes_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "plans"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       plans: {
         Row: {
           created_at: string
