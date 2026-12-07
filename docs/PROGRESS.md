@@ -4,14 +4,17 @@
 
 - Auth: email link and Google, sign out, protected dashboard.
 - Core logic pack: scheduler, sections, ranking, streaks, quiz filter and pipeline, AI providers, YouTube client.
-- Plan creation, step 2: signed-in students enter a subject, days, daily minutes and level at `/plans/new` and get ranked playlist suggestions.
+- Plan creation: signed-in students enter a subject, days, daily minutes and level at `/plans/new`, get ranked playlist suggestions, choose one, preview the sections and day-by-day schedule (with options when it does not fit), and save it.
+- Free tier: one active plan, checked in server code and enforced by the database (migration `20261208090000_one_active_plan_per_student.sql`; push it with `pnpm db:migrate` after reviewing it).
 
 ## Before deployment (do not skip)
 
 - **The in-memory daily caps are for development only.** `MemoryUsageLimiter` (`src/server/ai/usage.ts`) resets whenever the server restarts and counts separately on every server instance, so on a serverless host a student can get far more than the cap. Do not rely on it in production. Add an Upstash Redis implementation of `UsageLimiter` and select it in `getUsageLimiter()`.
 - **The in-memory cache is for development only.** `src/server/cache.ts` uses `MemoryCache`, so YouTube search results (100 quota units each) and playlist data are lost on restart and not shared between instances. Add an Upstash Redis `Cache` before deployment, otherwise the 10,000 units a day of YouTube quota can run out quickly.
 - Required settings (names only): `GEMINI_API_KEY`, `GEMINI_MODEL` (no built-in default, because model names retire), `YOUTUBE_API_KEY`, and for step 3 `SUPABASE_SERVICE_ROLE_KEY`.
+- When paid plans exist: replace the unique index `plans_one_active_per_user` with a tier check (for example a trigger), and add a tier column; until then everyone is treated as free.
 
 ## Next
 
-- Step 3: plan preview (sections and schedule, shortfall options) and saving, with a migration for one active plan per student.
+- Learning hub (video, notes, marking videos complete), streak calendar, quizzes.
+- Pasting your own playlist link (PRD 6.1) and editing a saved plan (shift days, rest days).

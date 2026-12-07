@@ -1,11 +1,13 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { suggestPlaylistsAction, type SuggestState } from "./actions";
 import { LEVELS } from "./input";
+import { createPlan, previewPlan, type PreviewState } from "./plan-actions";
+import { PlanPreview, type PreviewChange } from "./plan-preview";
 import { SuggestionList } from "./suggestion-list";
 
 const idle: SuggestState = { status: "idle" };
@@ -17,11 +19,48 @@ export function PlanForm() {
   const [durationDays, setDurationDays] = useState("30");
   const [dailyMinutes, setDailyMinutes] = useState("90");
   const [level, setLevel] = useState<string>("beginner");
+  const [preview, setPreview] = useState<PreviewState | null>(null);
+  const [chosenId, setChosenId] = useState<string | null>(null);
+  const [loadingPreview, startPreview] = useTransition();
+  const [creating, startCreate] = useTransition();
+  const [createError, setCreateError] = useState("");
+
+  const okPreview = preview?.status === "ok" ? preview : null;
+
+  function showPreview(request: Record<string, unknown>) {
+    setCreateError("");
+    startPreview(async () => setPreview(await previewPlan(request)));
+  }
+
+  function choose(playlistId: string) {
+    if (state.status !== "ok") return;
+    setChosenId(playlistId);
+    showPreview({ ...state.input, playlistId });
+  }
+
+  function change(patch: PreviewChange) {
+    if (!okPreview) return;
+    showPreview({ ...okPreview.request, ...patch });
+  }
+
+  function confirm() {
+    if (!okPreview) return;
+    setCreateError("");
+    startCreate(async () => {
+      // On success the server redirects to the dashboard; only a failure comes back.
+      const result = await createPlan(okPreview.request);
+      if (result) setCreateError(result.message);
+    });
+  }
 
   return (
     <div className="grid w-full gap-6">
       <form
         action={formAction}
+        onSubmit={() => {
+          setPreview(null);
+          setChosenId(null);
+        }}
         className="grid w-full gap-5 rounded-xl border bg-card p-5 text-left shadow-sm sm:p-6"
       >
         <div className="grid gap-2">
@@ -100,7 +139,39 @@ export function PlanForm() {
         </div>
       </form>
 
-      {!pending && state.status === "ok" && <SuggestionList input={state.input} suggestions={state.suggestions} />}
+      {!pending && state.status === "ok" && (
+        <SuggestionList
+          input={state.input}
+          suggestions={state.suggestions}
+          chosenId={chosenId}
+          busy={loadingPreview}
+          onChoose={choose}
+        />
+      )}
+
+      <div aria-live="polite">
+        {loadingPreview && (
+          <p role="status" className="text-muted-foreground">
+            Building your plan…
+          </p>
+        )}
+        {preview?.status === "error" && !loadingPreview && (
+          <p role="alert" className="text-destructive">
+            {preview.message}
+          </p>
+        )}
+      </div>
+
+      {okPreview && (
+        <PlanPreview
+          state={okPreview}
+          busy={loadingPreview}
+          creating={creating}
+          error={createError}
+          onChange={change}
+          onConfirm={confirm}
+        />
+      )}
     </div>
   );
 }

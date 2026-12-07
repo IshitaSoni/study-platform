@@ -1,3 +1,6 @@
+"use client";
+
+import { Button } from "@/components/ui/button";
 import { formatDuration, playlistUrl } from "./format";
 import type { PlanInput } from "./input";
 import type { Suggestion } from "./suggest";
@@ -11,9 +14,15 @@ const LEVEL_FIT_TEXT = {
 export function SuggestionList({
   input,
   suggestions,
+  chosenId,
+  busy,
+  onChoose,
 }: {
   input: PlanInput;
   suggestions: Suggestion[];
+  chosenId: string | null;
+  busy: boolean;
+  onChoose: (playlistId: string) => void;
 }) {
   if (suggestions.length === 0) {
     return (
@@ -54,11 +63,22 @@ export function SuggestionList({
             <p className="flex flex-wrap gap-x-4 text-sm">
               <span>{LEVEL_FIT_TEXT[s.levelFit]}</span>
               <span>
-                {s.fitsTime
-                  ? "Fits your time"
-                  : "Longer than your time: we will show your options in the next step"}
+                {s.fitsTime ? "Fits your time" : "Longer than your time: we will show your options"}
               </span>
             </p>
+            <div>
+              <Button
+                type="button"
+                variant={chosenId === s.playlistId ? "default" : "outline"}
+                size="lg"
+                disabled={busy}
+                aria-pressed={chosenId === s.playlistId}
+                onClick={() => onChoose(s.playlistId)}
+              >
+                {chosenId === s.playlistId ? "Chosen" : "Choose this playlist"}
+                <span className="sr-only">: {s.title}</span>
+              </Button>
+            </div>
           </li>
         ))}
       </ol>
