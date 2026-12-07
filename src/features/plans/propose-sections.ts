@@ -14,6 +14,8 @@ export interface ProposedSections {
   sections: SectionDraft[];
   /** False when the AI could not be used and the course was split evenly by length. */
   namedByAi: boolean;
+  /** Why the AI could not be used, when it threw (a limit, an outage, a missing setting). */
+  failure?: unknown;
 }
 
 /**
@@ -42,8 +44,8 @@ export async function proposeSections(
     });
     const sections = reply.sections.map((s) => ({ name: s.name.trim(), videoIds: s.videoIds }));
     if (checkSections(videos, sections).ok) return { sections, namedByAi: true };
-  } catch {
-    // fall through to the even split
+  } catch (failure) {
+    return { sections: fallbackSections(videos, target), namedByAi: false, failure };
   }
   return { sections: fallbackSections(videos, target), namedByAi: false };
 }

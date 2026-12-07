@@ -1,24 +1,26 @@
 "use server";
 
-import { getProviderFromEnv } from "@/server/ai";
+import { getProviderFromEnv, logAiFailure } from "@/server/ai";
 import { DAILY_CAPS, getUsageLimiter, withDailyCap } from "@/server/ai/usage";
 import { getCache } from "@/server/cache";
 import { getVerifiedUser } from "@/server/db/auth";
 import { fetchPlaylist, searchPlaylists } from "@/server/youtube/client";
 import { planInputSchema, type PlanInput } from "./input";
+import type { ActivePlanRef } from "./start-gate";
 import {
   SIGNED_OUT_MESSAGE,
   SUGGESTION_LIMIT_MESSAGE,
   SetupError,
   planErrorMessage,
 } from "./messages";
+import { startGateFor } from "./start-gate-server";
 import { suggestPlaylists, type Suggestion } from "./suggest";
 
 // Nothing in this file may log emails, tokens, API keys or session data.
 
 export type SuggestState =
   | { status: "idle" }
-  | { status: "error"; message: string }
+  | { status: "error"; message: string; activePlan?: ActivePlanRef | null }
   | { status: "ok"; input: PlanInput; suggestions: Suggestion[] };
 
 const showSetupDetail = process.env.NODE_ENV !== "production";
@@ -30,6 +32,14 @@ export async function suggestPlaylistsAction(
   // Verified with Supabase, never read from the cookie alone.
   const user = await getVerifiedUser();
   if (!user) return { status: "error", message: SIGNED_OUT_MESSAGE };
+
+  // Before anything that costs YouTube quota or AI calls: free accounts get one active plan.
+  try {
+    const gate = await startGateFor(user.id);
+    if (!gate.allowed) return { status: "error", message: gate.message, activePlan: gate.plan };
+  } catch {
+    return { status: "error", message: planErrorMessage(null) };
+  }
 
   const parsed = planInputSchema.safeParse({
     subject: formData.get("subject"),
@@ -51,8 +61,9 @@ export async function suggestPlaylistsAction(
     try {
       provider = getProviderFromEnv();
     } catch (error) {
-      // These errors name a missing setting only, never a value.
-      throw new SetupError(error instanceof Error ? error.message : "AI settings are missing");
+      // An AiConfigError names a missing setting only, never a value.
+      logAiFailure(error, "suggest-playlists");
+      throw error;
     }
 
     const cache = getCache();

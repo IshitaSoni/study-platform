@@ -13,3 +13,5 @@
 | 2026-12-08 | One active plan per student is enforced by a partial unique index, plus a friendly check in server code. | RLS lets students write their own plans directly, so server code alone can be bypassed. |
 | 2026-12-08 | Sections that end on the same day are merged, so a day has one quiz slot. | `day_goals` holds a single `quiz_section_id` per day. |
 | 2026-12-08 | The browser sends choices and section layout, never a schedule; the server rebuilds the schedule when previewing and saving. | Never trust the browser. |
+| 2026-12-07 | `/plans/new` and every plan action check the active-plan limit before any YouTube or AI call, through `checkStartGate`, which uses `canStartPlan` from `features/plans/limits.ts`. | No quota is spent on a plan that cannot be saved, and one rule serves the page, the actions and the save step. |
+| 2026-12-07 | Failed AI calls are classified (busy, auth, model_not_found, network, …) and logged with provider, HTTP status, category and the provider's short error code only. | Shows the real cause on the server and a matching message to students, without logging keys, prompts or student data. |

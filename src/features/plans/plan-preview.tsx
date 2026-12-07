@@ -126,7 +126,7 @@ export function PlanPreview({
       {!state.request.namedByAi && (
         <p className="text-sm text-muted-foreground">
           The AI could not name the sections this time, so the course was split into parts of
-          similar length.
+          similar length.{state.aiNote && ` ${state.aiNote}`}
         </p>
       )}
 

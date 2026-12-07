@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { suggestPlaylistsAction, type SuggestState } from "./actions";
+import { ACTIVE_PLAN_NOTICE_ID, ActivePlanNotice } from "./active-plan-notice";
 import { LEVELS } from "./input";
 import { createPlan, previewPlan, type PreviewState } from "./plan-actions";
 import { PlanPreview, type PreviewChange } from "./plan-preview";
@@ -12,7 +13,8 @@ import { SuggestionList } from "./suggestion-list";
 
 const idle: SuggestState = { status: "idle" };
 
-export function PlanForm() {
+/** `blocked`: the student already has an active plan, so searching is switched off. */
+export function PlanForm({ blocked = false }: { blocked?: boolean }) {
   const [state, formAction, pending] = useActionState(suggestPlaylistsAction, idle);
   // Controlled, so the values stay in the form after it is submitted.
   const [subject, setSubject] = useState("");
@@ -29,7 +31,15 @@ export function PlanForm() {
 
   function showPreview(request: Record<string, unknown>) {
     setCreateError("");
-    startPreview(async () => setPreview(await previewPlan(request)));
+    startPreview(async () => {
+      const next = await previewPlan(request);
+      // The AI note comes with the first preview only; keep it while the student adjusts.
+      setPreview((previous) =>
+        next.status === "ok" && !next.aiNote && previous?.status === "ok" && previous.aiNote
+          ? { ...next, aiNote: previous.aiNote }
+          : next,
+      );
+    });
   }
 
   function choose(playlistId: string) {
@@ -125,13 +135,21 @@ export function PlanForm() {
           </select>
         </div>
 
-        <Button type="submit" size="lg" disabled={pending}>
+        <Button
+          type="submit"
+          size="lg"
+          disabled={pending || blocked}
+          aria-describedby={blocked ? ACTIVE_PLAN_NOTICE_ID : undefined}
+        >
           {pending ? "Finding playlists…" : "Suggest playlists"}
         </Button>
 
         <div aria-live="polite" className="min-h-5 text-sm">
           {pending && <p className="text-muted-foreground">Searching YouTube and ranking the results. This can take up to a minute.</p>}
-          {!pending && state.status === "error" && (
+          {!pending && state.status === "error" && state.activePlan !== undefined && (
+            <ActivePlanNotice plan={state.activePlan} message={state.message} />
+          )}
+          {!pending && state.status === "error" && state.activePlan === undefined && (
             <p role="alert" className="text-destructive">
               {state.message}
             </p>

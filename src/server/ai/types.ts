@@ -13,14 +13,80 @@ export interface LlmProvider {
   generate(request: LlmRequest): Promise<string>
 }
 
-/** The provider could not be reached or refused the request. Never includes API keys. */
+/**
+ * Why a provider call failed, in words the app can act on:
+ * - busy: rate limited or overloaded (429, 503, 529); try again in a minute
+ * - auth: the API key is missing, invalid or not allowed (401, 403, or a key error on 400)
+ * - model_not_found: the configured model name does not exist (404)
+ * - bad_request: the provider refused the request itself (other 400s)
+ * - server: the provider failed (other 5xx)
+ * - network: the provider could not be reached
+ * - blocked: the provider refused to answer this prompt
+ * - empty: the provider answered with no text
+ * - unknown: anything else
+ */
+export type AiFailureCategory =
+  | 'busy'
+  | 'auth'
+  | 'model_not_found'
+  | 'bad_request'
+  | 'server'
+  | 'network'
+  | 'blocked'
+  | 'empty'
+  | 'unknown'
+
+/** Provider error codes that mean the key is wrong, sent by Gemini with HTTP 400. */
+const KEY_ERROR_CODES = new Set(['API_KEY_INVALID', 'API_KEY_SERVICE_BLOCKED', 'PERMISSION_DENIED', 'UNAUTHENTICATED'])
+
+/** Classify an HTTP failure from status and the provider's short error code (never its message). */
+export function classifyAiFailure(status: number | undefined, code?: string): AiFailureCategory {
+  if (status === undefined) return 'unknown'
+  if (status === 429 || status === 503 || status === 529) return 'busy'
+  if (status === 401 || status === 403) return 'auth'
+  if (status === 404) return 'model_not_found'
+  if (status === 400) return code && KEY_ERROR_CODES.has(code) ? 'auth' : 'bad_request'
+  if (status >= 500) return 'server'
+  return 'unknown'
+}
+
+export interface AiProviderErrorDetails {
+  /** Which provider failed, for example "gemini". */
+  provider?: string
+  /** The provider's short error code, for example RESOURCE_EXHAUSTED. Safe to log. */
+  code?: string
+  /** Set when the status alone does not say what happened (network, blocked, empty). */
+  category?: AiFailureCategory
+}
+
+/**
+ * The provider could not be reached or refused the request. Never includes API keys.
+ * The message may contain provider text, so it is never shown to students or logged;
+ * use `status`, `category` and `code` instead.
+ */
 export class AiProviderError extends Error {
+  readonly provider?: string
+  readonly code?: string
+  readonly category: AiFailureCategory
+
   constructor(
     message: string,
     readonly status?: number,
+    details: AiProviderErrorDetails = {},
   ) {
     super(message)
     this.name = 'AiProviderError'
+    this.provider = details.provider
+    this.code = details.code
+    this.category = details.category ?? classifyAiFailure(status, details.code)
+  }
+}
+
+/** A required AI setting is missing or unknown. The message names variables only, never values. */
+export class AiConfigError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'AiConfigError'
   }
 }
 

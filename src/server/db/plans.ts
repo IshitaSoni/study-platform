@@ -13,16 +13,17 @@ export async function listPlans(userId: string) {
   return data;
 }
 
-/** How many active plans a student has (read with their own session). */
-export async function countActivePlans(userId: string) {
+/** A student's active plans, oldest first (read with their own session). */
+export async function listActivePlans(userId: string) {
   const supabase = await createClient();
-  const { count, error } = await supabase
+  const { data, error } = await supabase
     .from("plans")
-    .select("id", { count: "exact", head: true })
+    .select("id, subject")
     .eq("user_id", userId)
-    .eq("status", "active");
+    .eq("status", "active")
+    .order("created_at", { ascending: true });
   if (error) throw new Error("Could not check your plans.");
-  return count ?? 0;
+  return data;
 }
 
 /** The database refused a second active plan (unique index plans_one_active_per_user). */

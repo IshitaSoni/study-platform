@@ -59,7 +59,9 @@ describe("proposeSections", () => {
         throw new AiProviderError("busy", 429);
       },
     };
-    expect((await proposeSections(failing, "Calculus", videos)).namedByAi).toBe(false);
+    const failed = await proposeSections(failing, "Calculus", videos);
+    expect(failed.namedByAi).toBe(false);
+    expect(failed.failure).toBeInstanceOf(AiProviderError);
     expect((await proposeSections(replying("not sections"), "Calculus", videos)).namedByAi).toBe(false);
   });
 

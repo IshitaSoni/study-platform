@@ -3,21 +3,21 @@
 import { randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
 import { toLocalDate } from "@/lib/dates";
-import { getProviderFromEnv, type LlmProvider } from "@/server/ai";
+import { getProviderFromEnv, logAiFailure, type LlmProvider } from "@/server/ai";
 import { getUsageLimiter, withDailyCap } from "@/server/ai/usage";
 import { getCache } from "@/server/cache";
 import { getVerifiedUser } from "@/server/db/auth";
 import { ServiceKeyMissingError, saveCatalogue } from "@/server/db/catalogue";
-import { ActivePlanLimitError, countActivePlans, createPlanTree } from "@/server/db/plans";
+import { ActivePlanLimitError, createPlanTree } from "@/server/db/plans";
 import { getTimezone } from "@/server/db/profiles";
 import { fetchPlaylist, type PlaylistData } from "@/server/youtube/client";
 import { isValidTimeZone } from "../auth/timezone";
 import { buildPlan, planRows, previewData, type BuiltPlan, type PlanPreviewData } from "./build-plan";
-import { SIGNED_OUT_MESSAGE, SetupError, planErrorMessage } from "./messages";
-import { canStartPlan } from "./limits";
+import { SIGNED_OUT_MESSAGE, SetupError, aiFailureMessage, planErrorMessage } from "./messages";
 import { proposeSections } from "./propose-sections";
 import { planRequestSchema, type PlanRequest } from "./request";
 import type { SectionDraft } from "./sections";
+import { startGateFor } from "./start-gate-server";
 
 // Nothing in this file may log emails, tokens, API keys or session data.
 
@@ -31,6 +31,8 @@ export type PreviewState =
       /** Every proposed section, including any the student left out. */
       proposed: { name: string; videoCount: number; seconds: number }[];
       preview: PlanPreviewData;
+      /** Why the sections were split evenly, when the AI call failed. Only on the first preview. */
+      aiNote?: string;
     };
 
 export type CreateState = { status: "error"; message: string };
@@ -46,12 +48,13 @@ async function today(userId: string) {
 function aiProvider(userId: string): LlmProvider {
   try {
     return withDailyCap(getProviderFromEnv(), getUsageLimiter(), userId);
-  } catch {
-    // Not set up: sections will be split evenly instead.
+  } catch (error) {
+    // Not set up: sections will be split evenly, and the preview says why.
+    logAiFailure(error, "propose-sections");
     return {
       name: "unavailable",
       generate: async () => {
-        throw new Error("AI is not set up");
+        throw error;
       },
     };
   }
@@ -66,12 +69,17 @@ type Prepared =
       playlist: PlaylistData;
       startDate: string;
       built: BuiltPlan;
+      aiFailure?: unknown;
     };
 
 /** Everything both actions share: verify, validate, load the playlist, build the plan. */
 async function prepare(raw: unknown): Promise<Prepared> {
   const user = await getVerifiedUser();
   if (!user) return { ok: false, message: SIGNED_OUT_MESSAGE };
+
+  // Before any YouTube or AI call: free accounts get one active plan.
+  const gate = await startGateFor(user.id);
+  if (!gate.allowed) return { ok: false, message: gate.message };
 
   const parsed = planRequestSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0].message };
@@ -86,10 +94,12 @@ async function prepare(raw: unknown): Promise<Prepared> {
 
   let sections = request.sections;
   let namedByAi = request.namedByAi;
+  let aiFailure: unknown;
   if (!sections) {
     const proposed = await proposeSections(aiProvider(user.id), request.subject, playlist.videos);
     sections = proposed.sections;
     namedByAi = proposed.namedByAi;
+    aiFailure = proposed.failure;
   }
 
   const startDate = await today(user.id);
@@ -110,6 +120,7 @@ async function prepare(raw: unknown): Promise<Prepared> {
     playlist,
     startDate,
     built: built.plan,
+    aiFailure,
   };
 }
 
@@ -118,7 +129,8 @@ export async function previewPlan(raw: unknown): Promise<PreviewState> {
     const prepared = await prepare(raw);
     if (!prepared.ok) return { status: "error", message: prepared.message };
 
-    const { request, playlist, built } = prepared;
+    const { request, playlist, built, aiFailure } = prepared;
+    const aiMessage = aiFailure === undefined ? null : aiFailureMessage(aiFailure, showSetupDetail);
     const durations = new Map(playlist.videos.map((v) => [v.id, v.durationSec]));
     return {
       status: "ok",
@@ -135,6 +147,7 @@ export async function previewPlan(raw: unknown): Promise<PreviewState> {
         seconds: s.videoIds.reduce((sum, id) => sum + (durations.get(id) ?? 0), 0),
       })),
       preview: previewData(built),
+      ...(aiMessage ? { aiNote: aiMessage } : {}),
     };
   } catch (error) {
     return { status: "error", message: planErrorMessage(error, showSetupDetail) };
@@ -155,10 +168,8 @@ export async function createPlan(raw: unknown): Promise<CreateState> {
       };
     }
 
-    // Friendly message first; the database index is the real guarantee.
-    const allowed = canStartPlan("free", await countActivePlans(userId));
-    if (!allowed.allowed) return { status: "error", message: allowed.reason };
-
+    // prepare() has already checked the active-plan limit; the database index is the
+    // final guarantee if two saves race.
     const entry = await saveCatalogue(playlist);
     const planId = randomUUID();
     const rows = planRows(built, randomUUID);
@@ -180,8 +191,9 @@ export async function createPlan(raw: unknown): Promise<CreateState> {
     );
   } catch (error) {
     if (error instanceof ActivePlanLimitError) {
-      const limit = canStartPlan("free", 1);
-      return { status: "error", message: limit.allowed ? SORRY : limit.reason };
+      const user = await getVerifiedUser();
+      const gate = user ? await startGateFor(user.id).catch(() => null) : null;
+      return { status: "error", message: gate && !gate.allowed ? gate.message : SORRY };
     }
     if (error instanceof ServiceKeyMissingError) {
       return { status: "error", message: planErrorMessage(new SetupError(error.message), showSetupDetail) };

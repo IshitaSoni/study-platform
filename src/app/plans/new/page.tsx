@@ -3,15 +3,26 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { HeaderLink, SiteHeader } from "@/components/site-header";
 import { brand } from "@/config/brand";
+import { ActivePlanNotice } from "@/features/plans/active-plan-notice";
 import { PlanForm } from "@/features/plans/plan-form";
+import { startGateFor } from "@/features/plans/start-gate-server";
 import { getVerifiedUser } from "@/server/db/auth";
 
 export const metadata: Metadata = { title: `New plan · ${brand.name}` };
 
 // Checks the user at request time; only a verified student sees the form.
+// A student who already has an active plan is told so before spending any YouTube or AI calls.
 async function NewPlan() {
-  if (!(await getVerifiedUser())) redirect("/login");
-  return <PlanForm />;
+  const user = await getVerifiedUser();
+  if (!user) redirect("/login");
+  const gate = await startGateFor(user.id);
+  if (gate.allowed) return <PlanForm />;
+  return (
+    <>
+      <ActivePlanNotice plan={gate.plan} message={gate.message} />
+      <PlanForm blocked />
+    </>
+  );
 }
 
 export default function NewPlanPage() {

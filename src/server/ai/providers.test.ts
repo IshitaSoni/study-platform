@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { createClaudeProvider } from './claude'
 import { createGeminiProvider } from './gemini'
-import { getProviderFromEnv } from './index'
+import { AiConfigError, getProviderFromEnv } from './index'
+import { AiProviderError } from './types'
 
 interface Call {
   url: string
@@ -61,6 +62,27 @@ describe('gemini provider', () => {
     const provider = createGeminiProvider({ apiKey: 'k', model: 'm', fetchFn })
     await expect(provider.generate({ system: 's', user: 'u' })).rejects.toThrow('SAFETY')
   })
+
+  it('records the status, category and Gemini error code', async () => {
+    const { fetchFn } = fakeFetch(400, {
+      error: { message: 'API key not valid', status: 'INVALID_ARGUMENT', details: [{ reason: 'API_KEY_INVALID' }] },
+    })
+    const error = await createGeminiProvider({ apiKey: 'k', model: 'm', fetchFn })
+      .generate({ system: 's', user: 'u' })
+      .catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(AiProviderError)
+    expect(error).toMatchObject({ provider: 'gemini', status: 400, code: 'API_KEY_INVALID', category: 'auth' })
+  })
+
+  it('reports an unreachable service as a network failure', async () => {
+    const fetchFn = (async () => {
+      throw new TypeError('fetch failed')
+    }) as typeof fetch
+    const error = await createGeminiProvider({ apiKey: 'k', model: 'm', fetchFn })
+      .generate({ system: 's', user: 'u' })
+      .catch((e: unknown) => e)
+    expect(error).toMatchObject({ provider: 'gemini', category: 'network' })
+  })
 })
 
 describe('claude provider', () => {
@@ -90,12 +112,21 @@ describe('claude provider', () => {
       createClaudeProvider({ apiKey: 'k', model: 'm', fetchFn: bad.fetchFn }).generate({ system: 's', user: 'u' }),
     ).rejects.toThrow('status 401')
   })
+
+  it('records an overloaded Claude service as busy', async () => {
+    const { fetchFn } = fakeFetch(529, { error: { type: 'overloaded_error', message: 'Overloaded' } })
+    const error = await createClaudeProvider({ apiKey: 'k', model: 'm', fetchFn })
+      .generate({ system: 's', user: 'u' })
+      .catch((e: unknown) => e)
+    expect(error).toMatchObject({ provider: 'claude', status: 529, code: 'overloaded_error', category: 'busy' })
+  })
 })
 
 describe('getProviderFromEnv', () => {
   it('defaults to Gemini and needs its key', () => {
     expect(getProviderFromEnv({ GEMINI_API_KEY: 'k', GEMINI_MODEL: 'm' }).name).toBe('gemini')
     expect(() => getProviderFromEnv({})).toThrow('GEMINI_API_KEY')
+    expect(() => getProviderFromEnv({})).toThrow(AiConfigError)
   })
 
   it('has no built-in model name, so a retired model cannot be used by accident', () => {
