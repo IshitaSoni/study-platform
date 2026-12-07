@@ -11,6 +11,13 @@ export const FREE_LIMITS = {
   onDemandQuizzesPerWeek: 3,
 } as const
 
+/**
+ * Paused plans per student, for every tier. Pausing frees the active slot, so this stops
+ * a student from parking unlimited plans. Also enforced by the database trigger in
+ * supabase/migrations/20261209090000_plan_status_changes.sql; change both together.
+ */
+export const MAX_PAUSED_PLANS = 3
+
 export type LimitCheck = { allowed: true } | { allowed: false; reason: string }
 
 /** The limit applies to starting a second plan, never to finishing the first. */
