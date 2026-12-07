@@ -101,3 +101,34 @@ describe('canUseFreeze', () => {
     expect(canUseFreeze([v('2026-11-26')], '2026-11-26').allowed).toBe(false)
   })
 })
+
+describe('days with no active plan (paused or finished)', () => {
+  // A plan active on the 20th-22nd, paused on the 23rd, resumed on the 27th.
+  const isPlanDay = (day: string) => (day >= '2026-11-20' && day <= '2026-11-22') || day >= '2026-11-27'
+
+  it('are never missed in the calendar', () => {
+    const records = [v('2026-11-21'), v('2026-11-27')]
+    const days = monthStatuses(records, 2026, 11, '2026-11-29', isPlanDay)
+    const status = (d: string) => days.find((x) => x.day === d)?.status
+    expect(status('2026-11-22')).toBe('missed')
+    expect(status('2026-11-24')).toBe('off')
+    expect(status('2026-11-28')).toBe('missed')
+  })
+
+  it('keep the streak alive across a pause without adding to it', () => {
+    const records = [v('2026-11-20'), v('2026-11-21'), v('2026-11-22'), v('2026-11-27'), v('2026-11-28')]
+    expect(computeStreaks(records, '2026-11-28')).toMatchObject({ current: 2, longest: 3 })
+    expect(computeStreaks(records, '2026-11-28', isPlanDay)).toMatchObject({ current: 5, longest: 5 })
+  })
+
+  it('still break the streak on a missed plan day', () => {
+    const records = [v('2026-11-20'), v('2026-11-21'), v('2026-11-28')]
+    expect(computeStreaks(records, '2026-11-28', isPlanDay)).toMatchObject({ current: 1, longest: 2 })
+  })
+
+  it('bridge back to today after a finished plan', () => {
+    const finished = (day: string) => day <= '2026-11-22'
+    const records = [v('2026-11-21'), v('2026-11-22')]
+    expect(computeStreaks(records, '2026-11-29', finished).current).toBe(2)
+  })
+})

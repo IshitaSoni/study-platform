@@ -6,8 +6,14 @@ import { addDays, daysInMonth, type DateString } from '../../lib/dates'
  * - Rest days and freeze days keep a streak alive but do not add to it.
  * - If today has no record yet, the streak is counted up to yesterday (a grace period),
  *   so it does not show 0 first thing in the morning.
+ * - Days when no plan was active (every plan paused or finished) are never missed: they
+ *   keep a streak alive like a rest day. Pass `isPlanDay` (see features/plans/timeline.ts);
+ *   without it every day counts, as before.
  * Dates must already be in the student's own timezone (see toLocalDate in lib/dates).
  */
+
+/** True if some plan was active on the day, so the day can be missed. */
+export type IsPlanDay = (day: DateString) => boolean
 
 export type Activity = 'video' | 'quiz' | 'rest' | 'freeze'
 
@@ -23,7 +29,8 @@ export interface StreakSummary {
   totalStudyDays: number
 }
 
-export type DayStatus = 'studied' | 'rest' | 'freeze' | 'missed' | 'today' | 'future' | 'empty'
+/** 'off': no plan was active that day (paused or finished), so it is not missed. */
+export type DayStatus = 'studied' | 'rest' | 'freeze' | 'missed' | 'off' | 'today' | 'future' | 'empty'
 
 const isStudy = (activity: Activity): boolean => activity === 'video' || activity === 'quiz'
 
@@ -40,16 +47,28 @@ export function toDayMap(records: StreakRecord[], today: DateString): Map<DateSt
   return map
 }
 
-export function computeStreaks(records: StreakRecord[], today: DateString): StreakSummary {
+export function computeStreaks(
+  records: StreakRecord[],
+  today: DateString,
+  isPlanDay?: IsPlanDay,
+): StreakSummary {
   const map = toDayMap(records, today)
   const days = [...map.keys()].sort()
+  const isOff = (day: DateString) => isPlanDay !== undefined && !isPlanDay(day)
   const totalStudyDays = days.filter((d) => isStudy(map.get(d) as Activity)).length
 
   let current = 0
   let cursor = map.has(today) ? today : addDays(today, -1)
   for (;;) {
     const activity = map.get(cursor)
-    if (activity === undefined) break
+    if (activity === undefined) {
+      // A day with no plan bridges the gap, back to the first record at most.
+      if (days.length > 0 && cursor > days[0] && isOff(cursor)) {
+        cursor = addDays(cursor, -1)
+        continue
+      }
+      break
+    }
     if (isStudy(activity)) current += 1
     cursor = addDays(cursor, -1)
   }
@@ -60,7 +79,9 @@ export function computeStreaks(records: StreakRecord[], today: DateString): Stre
     let run = 0
     for (let d = days[0]; d <= last; d = addDays(d, 1)) {
       const activity = map.get(d)
-      if (activity === undefined) run = 0
+      if (activity === undefined) {
+        if (!isOff(d)) run = 0
+      }
       else if (isStudy(activity)) {
         run += 1
         longest = Math.max(longest, run)
@@ -82,6 +103,7 @@ export function dayStatus(
   today: DateString,
   map: Map<DateString, Activity>,
   firstDay: DateString | null,
+  isPlanDay?: IsPlanDay,
 ): DayStatus {
   const activity = map.get(day)
   if (activity === 'video' || activity === 'quiz') return 'studied'
@@ -89,6 +111,7 @@ export function dayStatus(
   if (day > today) return 'future'
   if (day === today) return 'today'
   if (firstDay === null || day < firstDay) return 'empty'
+  if (isPlanDay !== undefined && !isPlanDay(day)) return 'off'
   return 'missed'
 }
 
@@ -98,6 +121,7 @@ export function monthStatuses(
   year: number,
   month: number,
   today: DateString,
+  isPlanDay?: IsPlanDay,
 ): { day: DateString; status: DayStatus }[] {
   const map = toDayMap(records, today)
   const firstDay = [...map.keys()].sort()[0] ?? null
@@ -105,7 +129,7 @@ export function monthStatuses(
   const result: { day: DateString; status: DayStatus }[] = []
   for (let d = 1; d <= daysInMonth(year, month); d++) {
     const day = `${year}-${mm}-${String(d).padStart(2, '0')}`
-    result.push({ day, status: dayStatus(day, today, map, firstDay) })
+    result.push({ day, status: dayStatus(day, today, map, firstDay, isPlanDay) })
   }
   return result
 }

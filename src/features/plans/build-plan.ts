@@ -156,11 +156,26 @@ export function planRows(plan: BuiltPlan, newId: () => string): PlanRows {
     });
   });
 
+  const { dayGoals, dayGoalVideos } = dayGoalRows(plan.schedule.days, sectionOfVideo, sectionIds, newId);
+  return { sections, sectionVideos, dayGoals, dayGoalVideos };
+}
+
+/**
+ * Day goals and their videos for scheduled days. `sectionOfVideo` maps a video to its
+ * section row id, `sectionIds` maps a schedule section key to its section row id.
+ * Used for a new plan and when a paused plan is resumed.
+ */
+export function dayGoalRows(
+  days: DayPlan[],
+  sectionOfVideo: Map<string, string>,
+  sectionIds: Map<string, string>,
+  newId: () => string,
+): { dayGoals: DayGoalRow[]; dayGoalVideos: DayGoalVideoRow[] } {
   const doneSeconds = new Map<string, number>(); // seconds of each video already placed on earlier days
   const dayGoals: DayGoalRow[] = [];
   const dayGoalVideos: DayGoalVideoRow[] = [];
 
-  for (const day of plan.schedule.days) {
+  for (const day of days) {
     const id = newId();
     dayGoals.push({
       id,
@@ -184,7 +199,7 @@ export function planRows(plan: BuiltPlan, newId: () => string): PlanRows {
     });
   }
 
-  return { sections, sectionVideos, dayGoals, dayGoalVideos };
+  return { dayGoals, dayGoalVideos };
 }
 
 // ---------------------------------------------------------------------------
