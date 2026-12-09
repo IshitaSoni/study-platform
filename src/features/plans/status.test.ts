@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { MAX_PAUSED_PLANS } from "./limits";
 import { availableActions, planTransition, type PlanAction, type PlanStatus, type TransitionContext } from "./status";
 
-const free: TransitionContext = { tier: "free", otherActivePlans: [], otherPausedCount: 0 };
+const free: TransitionContext = { tier: "free", otherActivePlans: [] };
 const other = { id: "p2", subject: "Biology" };
 
 describe("planTransition", () => {
@@ -33,11 +32,8 @@ describe("planTransition", () => {
     });
   });
 
-  it(`caps paused plans at ${MAX_PAUSED_PLANS}`, () => {
-    expect(planTransition("active", "pause", { ...free, otherPausedCount: MAX_PAUSED_PLANS - 1 }).ok).toBe(true);
-    const result = planTransition("active", "pause", { ...free, otherPausedCount: MAX_PAUSED_PLANS });
-    expect(result).toMatchObject({ ok: false, reason: "paused_limit" });
-    if (!result.ok) expect(result.message).toContain(`${MAX_PAUSED_PLANS} paused plans`);
+  it("does not limit how many plans can be paused (the saved-plan cap is on new plans)", () => {
+    expect(planTransition("active", "pause", free)).toEqual({ ok: true, to: "paused" });
   });
 
   it("refuses to resume while another plan is active, naming it", () => {

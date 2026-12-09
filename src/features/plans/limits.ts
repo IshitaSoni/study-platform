@@ -12,11 +12,20 @@ export const FREE_LIMITS = {
 } as const
 
 /**
- * Paused plans per student, for every tier. Pausing frees the active slot, so this stops
- * a student from parking unlimited plans. Also enforced by the database trigger in
+ * Saved plans per student (active + paused; completed plans do not count), for every
+ * tier. Pausing frees the active slot, so this stops a student from parking unlimited
+ * plans. Also enforced when a plan is inserted, by the trigger in
  * supabase/migrations/20261209090000_plan_status_changes.sql; change both together.
  */
-export const MAX_PAUSED_PLANS = 3
+export const MAX_SAVED_PLANS = 3
+
+export const SAVED_PLANS_MESSAGE = `You have ${MAX_SAVED_PLANS} saved plans. Finish one to start another.`
+
+/** Only a new plan adds a saved plan; pausing and resuming keep the count. */
+export function canSaveAnotherPlan(savedPlanCount: number): LimitCheck {
+  if (savedPlanCount < MAX_SAVED_PLANS) return { allowed: true }
+  return { allowed: false, reason: SAVED_PLANS_MESSAGE }
+}
 
 export type LimitCheck = { allowed: true } | { allowed: false; reason: string }
 

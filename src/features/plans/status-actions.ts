@@ -12,7 +12,7 @@ import {
   type PlanDetail,
 } from "@/server/db/plans";
 import { MAX_DURATION_DAYS, dayGoalRows } from "./build-plan";
-import { MAX_PAUSED_PLANS } from "./limits";
+import { MAX_SAVED_PLANS } from "./limits";
 import { localToday } from "./local-today";
 import { GENERIC_PLAN_MESSAGE, SIGNED_OUT_MESSAGE } from "./messages";
 import { planTransition, type PlanAction, type PlanStatus } from "./status";
@@ -73,7 +73,6 @@ type Loaded =
       action: PlanAction;
       detail: PlanDetail;
       today: string;
-      otherPaused: number;
       unfinished: number;
       resume: ResumeResult | null;
     };
@@ -93,11 +92,9 @@ async function load(raw: unknown): Promise<Loaded> {
   ]);
   if (!detail) return { ok: false, message: "That plan could not be found." };
 
-  const otherPaused = others.filter((p) => p.status === "paused").length;
   const check = planTransition(detail.plan.status as PlanStatus, action, {
     tier: "free",
     otherActivePlans: others.filter((p) => p.status === "active"),
-    otherPausedCount: otherPaused,
   });
   if (!check.ok) return { ok: false, message: check.message };
 
@@ -106,7 +103,7 @@ async function load(raw: unknown): Promise<Loaded> {
   const resume = action === "resume" ? planResume(detail, today) : null;
   if (resume && !resume.ok) return { ok: false, message: resume.message };
 
-  return { ok: true, userId: user.id, action, detail, today, otherPaused, unfinished, resume };
+  return { ok: true, userId: user.id, action, detail, today, unfinished, resume };
 }
 
 const videosText = (n: number) => `${n} ${n === 1 ? "video" : "videos"}`;
@@ -116,7 +113,7 @@ export async function previewPlanStatus(raw: unknown): Promise<StatusPreview> {
   try {
     const loaded = await load(raw);
     if (!loaded.ok) return { status: "error", message: loaded.message };
-    const { action, otherPaused, unfinished, resume } = loaded;
+    const { action, unfinished, resume } = loaded;
 
     if (action === "pause") {
       return {
@@ -126,7 +123,7 @@ export async function previewPlanStatus(raw: unknown): Promise<StatusPreview> {
         lines: [
           "Your schedule stops where it is. Days while the plan is paused never count as missed.",
           "Pausing frees your active plan slot, so you can start or resume another plan.",
-          `You can have up to ${MAX_PAUSED_PLANS} paused plans. You have ${otherPaused} now.`,
+          `A paused plan still counts towards your ${MAX_SAVED_PLANS} saved plans. Finishing a plan frees a place.`,
         ],
         confirmLabel: "Yes, pause",
       };
@@ -187,7 +184,6 @@ export async function changePlanStatus(raw: unknown): Promise<StatusResult> {
   } catch (error) {
     if (error instanceof PlanStatusRefusedError) {
       const messages = {
-        paused_limit: `You can have up to ${MAX_PAUSED_PLANS} paused plans. Resume or finish one of them first.`,
         active_limit: "You already have an active plan. Finish or pause it to resume this one.",
         not_allowed: "This plan has changed since you opened it. Please reload the page.",
       };

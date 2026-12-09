@@ -7,12 +7,17 @@
 -- 2. A trigger on plans checks every status change and writes the history row.
 --    It runs in the database because row-level security lets students update their
 --    own plans directly through the API, so rules that live only in server code
---    could be bypassed. The rules match src/features/plans/status.ts:
---      active -> paused       (at most 3 paused plans per student)
+--    could be bypassed. The rules match src/features/plans/status.ts and limits.ts:
+--      a new plan starts active, and a student can have at most 3 saved plans
+--      (active + paused; completed plans do not count)
+--      active -> paused
 --      paused -> active       (the unique index allows only one active plan)
 --      active -> completed
 --      paused -> completed
 --    A completed plan stays completed. 'abandoned' is not used by the app.
+--    Only a new plan can add a saved plan (pausing and resuming keep the count, and a
+--    completed plan never comes back), so the cap is checked on insert only.
+--    Error codes: PL001 saved-plan cap, PL002 change not allowed.
 -- Students can read their own history but never write it; only the trigger does.
 
 -- 1. History ----------------------------------------------------------------
@@ -50,7 +55,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  paused_count integer;
+  saved_count integer;
 begin
   if tg_op = 'UPDATE' and new.status = old.status then
     return new;
@@ -60,23 +65,20 @@ begin
     if new.status <> 'active' then
       raise exception 'A new plan must start as active.' using errcode = 'PL002';
     end if;
+    -- One student's new plans are checked one at a time, so two at once cannot both pass.
+    perform pg_advisory_xact_lock(hashtext(new.user_id::text));
+    select count(*) into saved_count
+      from public.plans
+      where user_id = new.user_id and status in ('active', 'paused');
+    if saved_count >= 3 then
+      raise exception 'A student can have at most 3 saved plans.' using errcode = 'PL001';
+    end if;
   elsif not (
     (old.status = 'active' and new.status in ('paused', 'completed'))
     or (old.status = 'paused' and new.status in ('active', 'completed'))
   ) then
     raise exception 'A plan cannot change from % to %.', old.status, new.status
       using errcode = 'PL002';
-  end if;
-
-  if new.status = 'paused' then
-    -- One student's pauses are checked one at a time, so two at once cannot both pass.
-    perform pg_advisory_xact_lock(hashtext(new.user_id::text));
-    select count(*) into paused_count
-      from public.plans
-      where user_id = new.user_id and status = 'paused' and id <> new.id;
-    if paused_count >= 3 then
-      raise exception 'A student can have at most 3 paused plans.' using errcode = 'PL001';
-    end if;
   end if;
   return new;
 end;

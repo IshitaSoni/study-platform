@@ -13,23 +13,26 @@ export async function listPlans(userId: string) {
   return data;
 }
 
-/** A student's active plans, oldest first (read with their own session). */
-export async function listActivePlans(userId: string) {
+/** A student's saved plans (active and paused), oldest first (read with their own session). */
+export async function listSavedPlans(userId: string) {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("plans")
-    .select("id, subject")
+    .select("id, subject, status")
     .eq("user_id", userId)
-    .eq("status", "active")
+    .in("status", ["active", "paused"])
     .order("created_at", { ascending: true });
   if (error) throw new Error("Could not check your plans.");
   return data;
 }
 
-/** The database refused a second active plan (unique index plans_one_active_per_user). */
+/**
+ * The database refused a new plan: a second active plan (unique index
+ * plans_one_active_per_user, 23505) or a fourth saved plan (trigger, PL001).
+ */
 export class ActivePlanLimitError extends Error {
   constructor() {
-    super("Active plan limit reached");
+    super("Plan limit reached");
     this.name = "ActivePlanLimitError";
   }
 }
@@ -82,7 +85,7 @@ export async function createPlanTree(
     .from("plans")
     .insert({ ...tree.plan, user_id: userId });
   if (planError) {
-    if (planError.code === "23505") throw new ActivePlanLimitError();
+    if (planError.code === "23505" || planError.code === "PL001") throw new ActivePlanLimitError();
     throw new Error("Could not save the plan.");
   }
 
@@ -184,7 +187,7 @@ export async function listOtherPlans(userId: string, planId: string) {
 
 /** The database refused a status change (see the plan_status_changes migration). */
 export class PlanStatusRefusedError extends Error {
-  constructor(readonly reason: "paused_limit" | "active_limit" | "not_allowed") {
+  constructor(readonly reason: "active_limit" | "not_allowed") {
     super(`Plan status change refused: ${reason}`);
     this.name = "PlanStatusRefusedError";
   }
@@ -205,8 +208,8 @@ export async function setPlanStatus(
     .eq("user_id", userId)
     .select("id");
   if (error) {
-    if (error.code === "PL001") throw new PlanStatusRefusedError("paused_limit");
-    if (error.code === "PL002") throw new PlanStatusRefusedError("not_allowed");
+    // PL002: change not allowed; PL003: a locked column (see 20261209100000_lock_plan_columns).
+    if (error.code === "PL002" || error.code === "PL003") throw new PlanStatusRefusedError("not_allowed");
     if (error.code === "23505") throw new PlanStatusRefusedError("active_limit");
     throw new Error("Could not update the plan.");
   }
