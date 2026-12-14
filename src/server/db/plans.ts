@@ -145,7 +145,13 @@ export async function getPlanDetail(userId: string, planId: string) {
     supabase.from("notes").select("video_id").eq("plan_id", planId),
     supabase.from("plan_status_changes").select("status, changed_on").eq("plan_id", planId).order("seq"),
   ]);
-  if (plan.error || sections.error || dayGoals.error || progress.error || notes.error || changes.error) {
+  const failed = Object.entries({ plan, sections, dayGoals, progress, notes, changes })
+    .filter(([, result]) => result.error)
+    .map(([query, result]) => `${query}: ${result.error?.code ?? "unknown"}`);
+  if (failed.length > 0) {
+    // Query names and Postgres error codes only; never row data or messages.
+    // 42P01 / PGRST205 on "changes" means migration 20261209090000 has not been pushed.
+    console.error("[db] getPlanDetail failed", failed.join(", "));
     throw new Error("Could not load the plan.");
   }
   if (!plan.data) return null;
