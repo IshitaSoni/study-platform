@@ -1,201 +1,224 @@
 import type { PlanDetail } from "@/server/db/plans";
-import { formatDuration, formatTimestamp, playlistUrl } from "./format";
+import { Button } from "@/components/ui/button";
+import { planAccess, type PlanAccess } from "./access";
+import { formatDuration, formatLongDate } from "./format";
+import {
+  nextVideoId,
+  planDates,
+  planProgress,
+  planSummary,
+  quizDays,
+  scheduleContext,
+  todayGoal,
+  type ScheduleContext,
+} from "./overview";
 import { PlanActionsPanel } from "./plan-actions-panel";
-import { availableActions, type PlanStatus } from "./status";
-import { pausedSince } from "./timeline";
+import { PlanHeader, ProgressBlock } from "./plan-header";
+import { DayByDay, SectionList, VideoLine, toDayGoals, type VideoMap } from "./schedule-view";
+import type { PlanStatus } from "./status";
 
-const UPCOMING_DAYS = 7;
-
-function dateLabel(date: string) {
-  return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-GB", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    timeZone: "UTC",
-  });
-}
-
-const videoUrl = (youtubeId: string) => `https://www.youtube.com/watch?v=${encodeURIComponent(youtubeId)}`;
-
-const STATUS_TEXT: Record<PlanStatus, string> = {
-  active: "Active",
-  paused: "Paused",
-  completed: "Completed",
-  abandoned: "Stopped",
-};
-
-type Goal = PlanDetail["dayGoals"][number];
-type Video = PlanDetail["sections"][number]["videos"][number];
-
-function DayList({ goals, videos, sectionNames, done }: {
-  goals: Goal[];
-  videos: Map<string, Video>;
-  sectionNames: Map<string, string>;
-  done: Set<string>;
-}) {
-  return (
-    <ol className="grid gap-2">
-      {goals.map((goal) => (
-        <li key={goal.id} className="rounded-lg border p-3">
-          <p className="font-medium">{dateLabel(goal.goal_date)}</p>
-          {goal.is_buffer_day ? (
-            <p className="text-sm text-muted-foreground">Catch-up and revision day. No new videos.</p>
-          ) : (
-            <ul className="grid gap-1 text-sm">
-              {goal.day_goal_videos.map((item) => {
-                const video = videos.get(item.video_id);
-                if (!video) return null;
-                const part = item.start_seconds !== null && item.end_seconds !== null;
-                return (
-                  <li key={item.position}>
-                    {done.has(item.video_id) && <span aria-hidden="true">✓ </span>}
-                    {video.title}
-                    <span className="text-muted-foreground">
-                      {" "}
-                      ({part
-                        ? `${formatTimestamp(item.start_seconds!)} to ${formatTimestamp(item.end_seconds!)}`
-                        : formatDuration(video.duration_seconds)}
-                      {done.has(item.video_id) && ", done"})
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          {goal.quiz_section_id && sectionNames.has(goal.quiz_section_id) && (
-            <p className="mt-1 text-sm">Quiz: {sectionNames.get(goal.quiz_section_id)}</p>
-          )}
-        </li>
-      ))}
-    </ol>
+/**
+ * A plan's page. What it shows depends on the plan's status (see planAccess): an overview
+ * for active and paused plans, a read-only summary for finished ones.
+ */
+export function PlanView({ detail, today, timeZone }: { detail: PlanDetail; today: string; timeZone: string }) {
+  const status = detail.plan.status as PlanStatus;
+  const access = planAccess(status);
+  return access.view === "summary" ? (
+    <PlanSummary detail={detail} timeZone={timeZone} />
+  ) : (
+    <PlanOverview detail={detail} access={access} ctx={scheduleContext(status, detail.changes, today)} />
   );
 }
 
-/** One plan: status, actions, progress, sections and schedule. Readable in every status. */
-export function PlanView({ detail, today }: { detail: PlanDetail; today: string }) {
-  const { plan, sections, dayGoals, completedVideoIds, videosWithNotes, changes } = detail;
-  const status = plan.status as PlanStatus;
+function PlanOverview({ detail, access, ctx }: { detail: PlanDetail; access: PlanAccess; ctx: ScheduleContext }) {
+  const { plan, sections, completedVideoIds: done } = detail;
+  const goals = toDayGoals(detail);
   const allVideos = sections.flatMap((s) => s.videos);
-  const doneCount = allVideos.filter((v) => completedVideoIds.has(v.id)).length;
-  const videos = new Map(allVideos.map((v) => [v.id, v]));
-  const sectionNames = new Map(sections.map((s) => [s.id, s.name]));
-  const upcoming = dayGoals.filter((g) => g.goal_date >= today).slice(0, UPCOMING_DAYS);
-  const since = pausedSince(changes);
-  const finishedOn = status === "completed" ? changes.at(-1)?.changedOn : undefined;
+  const videos: VideoMap = new Map(allVideos.map((v) => [v.id, v]));
+  const durations = new Map(allVideos.map((v) => [v.id, v.duration_seconds]));
+  const progress = planProgress(allVideos.map((v) => v.id), done);
+  const dates = planDates(plan.start_date, plan.duration_days, goals);
+  const next = nextVideoId(goals, ctx, done);
 
   return (
-    <div className="grid gap-6">
-      <div className="grid gap-1">
-        <p className="text-sm font-medium text-muted-foreground">{STATUS_TEXT[status]}</p>
-        <h1 className="text-2xl font-bold tracking-tight">{plan.subject}</h1>
-        {plan.playlists && (
-          <p>
-            <a
-              href={playlistUrl(plan.playlists.youtube_playlist_id)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="rounded underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-            >
-              {plan.playlists.title}
-              <span className="sr-only"> (opens on YouTube in a new tab)</span>
-            </a>
+    <div className="grid gap-8">
+      <PlanHeader
+        plan={plan}
+        start={dates.start}
+        end={dates.end}
+        // A paused plan's end moves when it is resumed.
+        endLabel={access.hub ? "Ends" : "Planned end"}
+      />
+
+      {access.notice && (
+        <p role="status" className="rounded-xl border-2 border-dashed p-4 font-medium">
+          {access.notice}
+        </p>
+      )}
+
+      {access.hub && (
+        <TodaysGoal ctx={ctx} goals={goals} videos={videos} durations={durations} done={done} start={dates.start} />
+      )}
+
+      {access.continueButton && next && (
+        <div className="grid gap-1">
+          {/* Opens the next unfinished video in the hub, which part 2 builds. */}
+          <Button type="button" size="lg" disabled aria-describedby="continue-note" className="justify-self-start">
+            Continue
+          </Button>
+          <p id="continue-note" className="text-sm text-muted-foreground">
+            Coming next: the learning hub. Your next video is {videos.get(next)?.title}.
           </p>
-        )}
-        <p className="text-sm text-muted-foreground">
-          <span className="capitalize">{plan.level}</span> · {plan.duration_days} days at{" "}
-          {plan.daily_minutes} minutes a day, from {dateLabel(plan.start_date)}
-        </p>
-      </div>
-
-      {status === "paused" && since && (
-        <p role="status" className="rounded-xl border bg-card p-4">
-          Paused since {dateLabel(since)}. Your schedule is on hold, and paused days are never
-          counted as missed. Resume to rebuild the rest from that day.
-        </p>
-      )}
-      {finishedOn && (
-        <p role="status" className="rounded-xl border bg-card p-4">
-          Finished on {dateLabel(finishedOn)}. Your notes and progress stay here.
-        </p>
-      )}
-
-      <PlanActionsPanel planId={plan.id} actions={availableActions(status)} />
-
-      <div className="grid gap-2">
-        <h2 className="text-lg font-semibold">Progress</h2>
-        <p>
-          {doneCount} of {allVideos.length} videos done
-        </p>
-        <progress
-          className="h-2 w-full accent-primary"
-          max={Math.max(1, allVideos.length)}
-          value={doneCount}
-          aria-label={`${doneCount} of ${allVideos.length} videos done`}
-        />
-      </div>
-
-      {status === "active" && (
-        <div className="grid gap-2">
-          <h2 className="text-lg font-semibold">Coming up</h2>
-          {upcoming.length > 0 ? (
-            <DayList goals={upcoming} videos={videos} sectionNames={sectionNames} done={completedVideoIds} />
-          ) : (
-            <p className="text-muted-foreground">No more scheduled days.</p>
-          )}
         </div>
       )}
 
-      <div className="grid gap-2">
-        <h2 className="text-lg font-semibold">Sections</h2>
-        <ol className="grid gap-3">
-          {sections.map((section) => {
-            const sectionDone = section.videos.filter((v) => completedVideoIds.has(v.id)).length;
-            return (
-              <li key={section.id} className="grid gap-2 rounded-xl border bg-card p-4">
-                <p className="font-medium">
-                  {section.name}{" "}
-                  <span className="text-sm font-normal text-muted-foreground">
-                    ({sectionDone} of {section.videos.length} done)
-                  </span>
-                </p>
-                <ul className="grid gap-1 text-sm">
-                  {section.videos.map((video) => (
-                    <li key={video.id}>
-                      {completedVideoIds.has(video.id) && <span aria-hidden="true">✓ </span>}
-                      <a
-                        href={videoUrl(video.youtube_video_id)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="rounded underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
-                      >
-                        {video.title}
-                        <span className="sr-only"> (opens on YouTube in a new tab)</span>
-                      </a>
-                      <span className="text-muted-foreground">
-                        {" "}
-                        ({formatDuration(video.duration_seconds)}
-                        {completedVideoIds.has(video.id) && ", done"}
-                        {videosWithNotes.has(video.id) && ", has notes"})
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </li>
-            );
-          })}
-        </ol>
-      </div>
+      <PlanActionsPanel planId={plan.id} actions={access.actions} />
 
-      {dayGoals.length > 0 && (
-        <details className="grid gap-2">
-          <summary className="cursor-pointer rounded font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
-            Full schedule ({dayGoals.length} days)
-          </summary>
-          <div className="mt-2">
-            <DayList goals={dayGoals} videos={videos} sectionNames={sectionNames} done={completedVideoIds} />
-          </div>
-        </details>
+      <ProgressBlock {...progress} />
+
+      <section aria-labelledby="sections-heading" className="grid gap-3">
+        <h2 id="sections-heading" className="text-lg font-semibold">
+          Sections
+        </h2>
+        <SectionList sections={sections} done={done} quizDay={quizDays(goals)} />
+      </section>
+
+      <section aria-labelledby="days-heading" className="grid gap-3">
+        <h2 id="days-heading" className="text-lg font-semibold">
+          Day by day
+        </h2>
+        <DayByDay
+          goals={goals}
+          videos={videos}
+          sectionNames={new Map(sections.map((s) => [s.id, s.name]))}
+          done={done}
+          ctx={ctx}
+        />
+      </section>
+    </div>
+  );
+}
+
+function TodaysGoal({
+  ctx,
+  goals,
+  videos,
+  durations,
+  done,
+  start,
+}: {
+  ctx: ScheduleContext;
+  goals: ReturnType<typeof toDayGoals>;
+  videos: VideoMap;
+  durations: Map<string, number>;
+  done: ReadonlySet<string>;
+  start: string;
+}) {
+  const goal = todayGoal(goals, ctx, done, durations);
+  let summary: string;
+  if (goal.day?.isBuffer) summary = "Catch-up and revision day. No new videos today.";
+  else if (goal.day && goal.items.length > 0)
+    summary = goal.secondsLeft > 0 ? `About ${formatDuration(goal.secondsLeft)} left today.` : "Today's videos are done.";
+  else if (ctx.today < start) summary = `Your plan starts on ${formatLongDate(start)}.`;
+  else summary = "No new videos are scheduled today.";
+
+  return (
+    <section aria-labelledby="today-heading" className="grid gap-3 rounded-xl border-2 border-primary bg-card p-4">
+      <h2 id="today-heading" className="text-lg font-semibold">
+        Today&apos;s goal
+      </h2>
+      <p>{summary}</p>
+      {goal.items.length > 0 && (
+        <ul className="divide-y">
+          {goal.items.map((i, index) => {
+            const video = videos.get(i.item.videoId);
+            return video ? <VideoLine key={index} item={i.item} video={video} state={i.state} /> : null;
+          })}
+        </ul>
       )}
+      {goal.catchUp.length > 0 && (
+        <div className="grid gap-1">
+          <h3 className="font-medium">
+            Catch-up: {goal.catchUp.length} {goal.catchUp.length === 1 ? "video" : "videos"} from earlier days (about{" "}
+            {formatDuration(goal.catchUpSeconds)})
+          </h3>
+          <ul className="divide-y">
+            {goal.catchUp.map((i, index) => {
+              const video = videos.get(i.item.videoId);
+              return video ? <VideoLine key={index} item={i.item} video={video} state={i.state} date={i.date} /> : null;
+            })}
+          </ul>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** A finished plan: read-only, no hub and no actions. */
+function PlanSummary({ detail, timeZone }: { detail: PlanDetail; timeZone: string }) {
+  const { plan, sections, completedVideoIds: done } = detail;
+  const goals = toDayGoals(detail);
+  const dates = planDates(plan.start_date, plan.duration_days, goals);
+  const finishedOn = detail.changes.at(-1)?.changedOn ?? dates.end;
+  const stats = planSummary(
+    sections.map((s) => ({ videoIds: s.videos.map((v) => v.id) })),
+    done,
+    detail.completedAt,
+    timeZone,
+  );
+  const notesCount = detail.videosWithNotes.size;
+
+  return (
+    <div className="grid gap-8">
+      <PlanHeader plan={plan} start={dates.start} end={finishedOn} endLabel="Finished" />
+
+      <ProgressBlock {...stats.progress} />
+
+      <section aria-labelledby="summary-heading" className="grid gap-3">
+        <h2 id="summary-heading" className="text-lg font-semibold">
+          Summary
+        </h2>
+        <dl className="grid gap-3 sm:grid-cols-3">
+          <div className="rounded-xl border bg-card p-4">
+            <dt className="text-sm text-muted-foreground">Sections finished</dt>
+            <dd className="text-2xl font-semibold">
+              {stats.sectionsFinished} of {stats.sectionsTotal}
+            </dd>
+          </div>
+          <div className="rounded-xl border bg-card p-4">
+            <dt className="text-sm text-muted-foreground">Days studied</dt>
+            <dd className="text-2xl font-semibold">{stats.daysStudied}</dd>
+          </div>
+          <div className="rounded-xl border bg-card p-4">
+            <dt className="text-sm text-muted-foreground">Videos with notes</dt>
+            <dd className="text-2xl font-semibold">{notesCount}</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section aria-labelledby="quiz-heading" className="grid gap-2">
+        <h2 id="quiz-heading" className="text-lg font-semibold">
+          Quiz results
+        </h2>
+        <p className="text-muted-foreground">Quiz results will appear here once quizzes are available.</p>
+      </section>
+
+      <section aria-labelledby="notes-heading" className="grid gap-2">
+        <h2 id="notes-heading" className="text-lg font-semibold">
+          Notes
+        </h2>
+        <p className="text-muted-foreground">
+          Your notes stay available, and you will be able to export them, even though this plan is finished.
+        </p>
+      </section>
+
+      <section aria-labelledby="sections-heading" className="grid gap-3">
+        <h2 id="sections-heading" className="text-lg font-semibold">
+          Sections
+        </h2>
+        <SectionList sections={sections} done={done} quizDay={new Map()} />
+      </section>
     </div>
   );
 }

@@ -1,29 +1,46 @@
 import Link from "next/link";
+import { cn } from "@/lib/utils";
 import type { Tables } from "@/server/db/types";
+import { PlanStatusBadge } from "./badges";
+import { formatLongDate } from "./format";
+import type { PlanStatus } from "./status";
 
-type PlanSummary = Pick<
-  Tables<"plans">,
-  "id" | "subject" | "level" | "status" | "start_date" | "duration_days"
->;
+type PlanSummary = Pick<Tables<"plans">, "id" | "subject" | "level" | "status" | "start_date" | "duration_days">;
 
-function PlanList({ plans }: { plans: PlanSummary[] }) {
+/*
+ * Each card is one link to /plans/[id]: the title is the link, stretched over the card,
+ * so the whole card is clickable but a screen reader hears just the title, then the badge.
+ * Paused cards are dulled with a muted background and a dashed border, completed ones are
+ * greyed; both keep full-strength text (no lowered opacity), so contrast stays above 4.5:1.
+ * The status is always written in the badge, never shown by colour alone.
+ */
+const CARD: Record<"active" | "paused" | "completed", { card: string; meta: string }> = {
+  active: { card: "border-2 border-primary bg-card", meta: "text-muted-foreground" },
+  paused: { card: "border-2 border-dashed border-foreground/40 bg-muted", meta: "text-foreground" },
+  completed: { card: "border bg-muted", meta: "text-foreground" },
+};
+
+function PlanCard({ plan }: { plan: PlanSummary }) {
+  const status = plan.status as PlanStatus;
+  const style = CARD[status === "active" || status === "paused" ? status : "completed"];
   return (
-    <ul className="grid gap-3">
-      {plans.map((plan) => (
-        <li key={plan.id} id={`plan-${plan.id}`} className="scroll-mt-6 rounded-xl border bg-card p-4">
+    <li id={`plan-${plan.id}`} className={cn("relative scroll-mt-6 rounded-xl p-4", style.card)}>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <h3 className="min-w-0 font-medium break-words">
           <Link
             href={`/plans/${plan.id}`}
-            className="rounded font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+            className="rounded underline-offset-4 outline-none after:absolute after:inset-0 after:rounded-xl hover:underline focus-visible:underline focus-visible:after:ring-3 focus-visible:after:ring-ring"
           >
             {plan.subject}
           </Link>
-          <p className="text-sm text-muted-foreground">
-            <span className="capitalize">{plan.level}</span> · {plan.duration_days} days from{" "}
-            {plan.start_date}
-          </p>
-        </li>
-      ))}
-    </ul>
+        </h3>
+        <PlanStatusBadge status={status} />
+      </div>
+      <p className={cn("text-sm", style.meta)}>
+        <span className="capitalize">{plan.level}</span> · {plan.duration_days} days · from{" "}
+        {formatLongDate(plan.start_date)}
+      </p>
+    </li>
   );
 }
 
@@ -32,7 +49,7 @@ export function PlanGroups({ plans }: { plans: PlanSummary[] }) {
   const groups = [
     { title: "Active plan", plans: plans.filter((p) => p.status === "active") },
     { title: "Paused plans", plans: plans.filter((p) => p.status === "paused") },
-    { title: "Completed", plans: plans.filter((p) => p.status === "completed") },
+    { title: "Completed", plans: plans.filter((p) => p.status === "completed" || p.status === "abandoned") },
   ];
   return (
     <>
@@ -41,7 +58,11 @@ export function PlanGroups({ plans }: { plans: PlanSummary[] }) {
         .map((group) => (
           <section key={group.title} className="grid gap-3">
             <h2 className="text-lg font-semibold">{group.title}</h2>
-            <PlanList plans={group.plans} />
+            <ul className="grid gap-3">
+              {group.plans.map((plan) => (
+                <PlanCard key={plan.id} plan={plan} />
+              ))}
+            </ul>
           </section>
         ))}
     </>

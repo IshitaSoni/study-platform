@@ -183,6 +183,8 @@ export async function getPlanDetail(userId: string, planId: string) {
       day_goal_videos: [...goal.day_goal_videos].sort((a, b) => a.position - b.position),
     })),
     completedVideoIds: new Set(progress.data.filter((p) => p.completed_at).map((p) => p.video_id)),
+    /** When each video was marked done, for the days studied. */
+    completedAt: progress.data.flatMap((p) => (p.completed_at ? [p.completed_at] : [])),
     videosWithNotes: new Set(notes.data.map((n) => n.video_id)),
     changes: changes.data.map((c) => ({ status: c.status, changedOn: c.changed_on })),
   };

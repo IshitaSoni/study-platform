@@ -4,24 +4,26 @@ import { Suspense } from "react";
 import { z } from "zod";
 import { HeaderLink, SiteHeader } from "@/components/site-header";
 import { brand } from "@/config/brand";
-import { localToday } from "@/features/plans/local-today";
+import { studentTimeZone } from "@/features/plans/local-today";
 import { PlanView } from "@/features/plans/plan-view";
 import { getVerifiedUser } from "@/server/db/auth";
+import { toLocalDate } from "@/lib/dates";
 import { getPlanDetail } from "@/server/db/plans";
 
 export const metadata: Metadata = { title: `Plan · ${brand.name}` };
 
 type Params = Promise<{ id: string }>;
 
-// Read at request time with the student's own session; another student's plan is not found.
+// Read at request time with the student's own session (RLS applies). A malformed id, a missing
+// plan and another student's plan all give the same 404.
 async function Plan({ params }: { params: Params }) {
   const user = await getVerifiedUser();
   if (!user) redirect("/login");
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
-  const [detail, today] = await Promise.all([getPlanDetail(user.id, id), localToday(user.id)]);
+  const [detail, timeZone] = await Promise.all([getPlanDetail(user.id, id), studentTimeZone(user.id)]);
   if (!detail) notFound();
-  return <PlanView detail={detail} today={today} />;
+  return <PlanView detail={detail} today={toLocalDate(new Date(), timeZone)} timeZone={timeZone} />;
 }
 
 export default function PlanPage({ params }: { params: Params }) {
