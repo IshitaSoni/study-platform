@@ -1,4 +1,6 @@
-import { canSaveAnotherPlan, canStartPlan, type Tier } from "./limits";
+import { toLocalDate } from "@/lib/dates";
+import { formatLongDate } from "./format";
+import { canCreateNewPlan, canSaveAnotherPlan, canStartPlan, newPlansMessage, type Tier } from "./limits";
 
 /** The plan that is blocking a new one, so the student can be pointed to it. */
 export interface ActivePlanRef {
@@ -14,17 +16,35 @@ export function activePlanMessage(plan: ActivePlanRef): string {
   return `You already have an active plan: ${plan.subject}. Finish or pause it to start a new one.`;
 }
 
+export interface StartGateInput {
+  tier: Tier;
+  /** Active plans, oldest first. */
+  activePlans: ActivePlanRef[];
+  /** Active + paused plans. */
+  savedPlanCount: number;
+  /** When the student's recent plans were created (any status, deleted ones included). */
+  planCreations: Date[];
+  now: Date;
+  /** The student's timezone, for the date in the message. */
+  timeZone: string;
+}
+
 /**
- * Whether a student may start a new plan, given their active plans (oldest first) and how
- * many plans they have saved (active + paused). The rules are `canSaveAnotherPlan` and
- * `canStartPlan` in ./limits; this only adds which plan is in the way.
- * The saved-plan cap comes first: when it is reached, pausing the active plan would not help.
+ * Whether a student may start a new plan. The rules are in ./limits; this picks the
+ * message and which plan is in the way. Order: the new-plans-per-30-days limit first
+ * (nothing helps but waiting), then the saved-plan cap (pausing would not help), then
+ * the one-active-plan rule. The database checks the same order (PL004, PL001, 23505).
  * Used by the new-plan page, every plan action and the save step, so they all agree.
  */
-export function checkStartGate(tier: Tier, activePlans: ActivePlanRef[], savedPlanCount: number): StartGate {
-  const saved = canSaveAnotherPlan(savedPlanCount);
+export function checkStartGate(input: StartGateInput): StartGate {
+  const created = canCreateNewPlan(input.planCreations, input.now);
+  if (!created.allowed) {
+    const availableOn = formatLongDate(toLocalDate(created.availableAt, input.timeZone));
+    return { allowed: false, plan: null, message: newPlansMessage(availableOn) };
+  }
+  const saved = canSaveAnotherPlan(input.savedPlanCount);
   if (!saved.allowed) return { allowed: false, plan: null, message: saved.reason };
-  return checkActiveSlot(tier, activePlans);
+  return checkActiveSlot(input.tier, input.activePlans);
 }
 
 /**

@@ -26,9 +26,22 @@ export async function listSavedPlans(userId: string) {
   return data;
 }
 
+/** When a student's plans were created since `since` (any status, deleted plans included). */
+export async function listPlanCreationsSince(userId: string, since: Date) {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("plan_creations")
+    .select("created_at")
+    .eq("user_id", userId)
+    .gt("created_at", since.toISOString());
+  if (error) throw new Error("Could not check your plans.");
+  return data.map((row) => new Date(row.created_at));
+}
+
 /**
  * The database refused a new plan: a second active plan (unique index
- * plans_one_active_per_user, 23505) or a fourth saved plan (trigger, PL001).
+ * plans_one_active_per_user, 23505), a fourth saved plan (trigger, PL001) or a sixth
+ * new plan in 30 days (trigger, PL004).
  */
 export class ActivePlanLimitError extends Error {
   constructor() {
@@ -85,7 +98,7 @@ export async function createPlanTree(
     .from("plans")
     .insert({ ...tree.plan, user_id: userId });
   if (planError) {
-    if (planError.code === "23505" || planError.code === "PL001") throw new ActivePlanLimitError();
+    if (["23505", "PL001", "PL004"].includes(planError.code)) throw new ActivePlanLimitError();
     throw new Error("Could not save the plan.");
   }
 

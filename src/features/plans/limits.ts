@@ -29,6 +29,42 @@ export function canSaveAnotherPlan(savedPlanCount: number): LimitCheck {
 
 export type LimitCheck = { allowed: true } | { allowed: false; reason: string }
 
+/**
+ * New plans per student in any rolling window, for every tier, counting plans of every
+ * status (and deleted ones). Without it, finishing plans would free places in the
+ * saved-plan cap without end, and every new plan spends YouTube quota and AI calls.
+ * Also enforced when a plan is inserted, by the trigger in
+ * supabase/migrations/20261214090000_new_plans_per_30_days.sql; change both together.
+ */
+export const MAX_NEW_PLANS = 5
+export const NEW_PLAN_WINDOW_DAYS = 30
+
+const NEW_PLAN_WINDOW_MS = NEW_PLAN_WINDOW_DAYS * 86_400_000
+
+export type NewPlanCheck = { allowed: true; remaining: number } | { allowed: false; availableAt: Date }
+
+/**
+ * Whether a student may create a plan now, given when their plans were created (any
+ * order; older ones are ignored). A plan counts while it is less than the window old,
+ * like the database (created_at > now() - 30 days). When refused, `availableAt` is when
+ * enough of them have aged out to allow one more.
+ */
+export function canCreateNewPlan(createdAt: Date[], now: Date): NewPlanCheck {
+  const windowStart = now.getTime() - NEW_PLAN_WINDOW_MS
+  const recent = createdAt
+    .map((d) => d.getTime())
+    .filter((t) => t > windowStart)
+    .sort((a, b) => a - b)
+  if (recent.length < MAX_NEW_PLANS) return { allowed: true, remaining: MAX_NEW_PLANS - recent.length }
+  // The oldest drop out first; one more plan is allowed once all but MAX_NEW_PLANS - 1 have.
+  return { allowed: false, availableAt: new Date(recent[recent.length - MAX_NEW_PLANS] + NEW_PLAN_WINDOW_MS) }
+}
+
+/** `availableOn` is a date already formatted for the student, in their timezone. */
+export function newPlansMessage(availableOn: string): string {
+  return `You've created ${MAX_NEW_PLANS} plans in the last ${NEW_PLAN_WINDOW_DAYS} days. You can create another on ${availableOn}.`
+}
+
 /** The limit applies to starting a second plan, never to finishing the first. */
 export function canStartPlan(tier: Tier, activePlanCount: number): LimitCheck {
   if (tier === 'paid' || activePlanCount < FREE_LIMITS.activePlans) return { allowed: true }

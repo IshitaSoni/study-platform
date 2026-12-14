@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDuration, playlistUrl, formatTimestamp } from "./format";
+import { formatDuration, formatLongDate, playlistUrl, formatTimestamp } from "./format";
 
 describe("formatDuration", () => {
   it.each([
@@ -28,5 +28,12 @@ describe("formatTimestamp", () => {
     expect(formatTimestamp(0)).toBe("0:00");
     expect(formatTimestamp(245)).toBe("4:05");
     expect(formatTimestamp(3723)).toBe("1:02:03");
+  });
+});
+
+describe("formatLongDate", () => {
+  it("writes the day, month name and year, without shifting the date", () => {
+    expect(formatLongDate("2027-01-25")).toBe("25 January 2027");
+    expect(formatLongDate("2026-12-31")).toBe("31 December 2026");
   });
 });

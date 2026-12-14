@@ -12,6 +12,16 @@ export function playlistUrl(playlistId: string): string {
   return `https://www.youtube.com/playlist?list=${encodeURIComponent(playlistId)}`;
 }
 
+/** A calendar date ("YYYY-MM-DD") for a sentence: "12 January 2027". */
+export function formatLongDate(date: string): string {
+  return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
 /** A position in a video: "4:05", "1:02:03". */
 export function formatTimestamp(seconds: number): string {
   const total = Math.max(0, Math.floor(seconds));

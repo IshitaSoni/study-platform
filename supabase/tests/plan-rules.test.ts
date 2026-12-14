@@ -302,3 +302,111 @@ describe("locked plan columns (20261209100000)", () => {
     expect(await result(student, "select private.plan_columns_lock()")).not.toBe("ok");
   });
 });
+
+describe("new plans per 30 days (20261214090000)", () => {
+  const records = async (userId: string) =>
+    (await db.query<{ plan_id: string }>(`select plan_id from public.plan_creations where user_id = '${userId}' order by id`)).rows;
+  /** Five plans, all finished, so the saved-plan cap is not in the way. */
+  const fiveFinished = async (userId: string) => {
+    const ids: string[] = [];
+    for (let i = 0; i < 5; i++) ids.push(await planWith(userId, "completed"));
+    return ids;
+  };
+  /** Moves a record back in time, as the owner (students cannot). */
+  const age = (planId: string, days: number) =>
+    db.exec(`update public.plan_creations set created_at = now() - interval '${days} days' where plan_id = '${planId}'`);
+
+  it("records existing plans from when they were created", async () => {
+    expect((await records(existingOwner)).map((r) => r.plan_id)).toEqual([existingCompleted]);
+  });
+
+  it("records each new plan", async () => {
+    const student = await newStudent();
+    const plan = await planWith(student, "active");
+    expect(await records(student)).toEqual([{ plan_id: plan }]);
+  });
+
+  it("refuses a 6th plan in 30 days (PL004), finished plans included", async () => {
+    const student = await newStudent();
+    await fiveFinished(student);
+    expect(await result(student, insertPlan(student, uuid("cccccccc")))).toBe("PL004");
+    expect(await records(student)).toHaveLength(5);
+  });
+
+  it("counts plans of every status: 2 finished, 2 paused, 1 active", async () => {
+    const student = await newStudent();
+    await planWith(student, "completed");
+    await planWith(student, "completed");
+    await planWith(student, "paused");
+    const lastPaused = await planWith(student, "paused");
+    const active = await planWith(student, "active");
+    expect(await result(student, setStatus(active, "completed"))).toBe("ok");
+    expect(await result(student, setStatus(lastPaused, "completed"))).toBe("ok");
+    // Only 1 saved plan now, but 5 created in 30 days.
+    expect(await result(student, insertPlan(student, uuid("cccccccc")))).toBe("PL004");
+  });
+
+  it("still counts plans the student has deleted", async () => {
+    const student = await newStudent();
+    for (const plan of await fiveFinished(student)) {
+      await asStudent(student, `delete from public.plans where id = '${plan}'`);
+    }
+    expect((await asStudent(student, "select count(*)::int c from public.plans")).rows[0].c).toBe(0);
+    expect(await result(student, insertPlan(student, uuid("cccccccc")))).toBe("PL004");
+  });
+
+  it("allows a plan again once the oldest is 30 days old", async () => {
+    const student = await newStudent();
+    const [oldest] = await fiveFinished(student);
+    await age(oldest, 29);
+    expect(await result(student, insertPlan(student, uuid("cccccccc")))).toBe("PL004");
+    await age(oldest, 30);
+    expect(await result(student, insertPlan(student, uuid("cccccccc")))).toBe("ok");
+  });
+
+  it("names this limit before the saved-plan cap (PL004, not PL001)", async () => {
+    const student = await newStudent();
+    await planWith(student, "completed");
+    await planWith(student, "completed");
+    for (let i = 0; i < 3; i++) await planWith(student, "paused");
+    expect(await result(student, insertPlan(student, uuid("cccccccc")))).toBe("PL004");
+  });
+
+  it("does not record a plan that was refused", async () => {
+    const student = await newStudent();
+    await planWith(student, "active");
+    expect(await result(student, insertPlan(student, uuid("cccccccc")))).toBe("23505");
+    expect(await result(student, insertPlan(student, uuid("cccccccc"), "paused"))).toBe("PL002");
+    expect(await records(student)).toHaveLength(1);
+  });
+
+  it("counts each student separately", async () => {
+    const busy = await newStudent();
+    await fiveFinished(busy);
+    const other = await newStudent();
+    expect(await result(other, insertPlan(other, uuid("cccccccc")))).toBe("ok");
+  });
+
+  it("lets students read only their own records, and never write, change or delete them", async () => {
+    const student = await newStudent();
+    const plan = await planWith(student, "completed");
+    expect(
+      await result(student, `insert into public.plan_creations (user_id, plan_id) values ('${student}', '${uuid("cccccccc")}')`),
+    ).not.toBe("ok");
+    await asStudent(student, `delete from public.plan_creations where plan_id = '${plan}'`);
+    await asStudent(student, `update public.plan_creations set created_at = now() - interval '1 year' where plan_id = '${plan}'`);
+    const row = (await db.query<{ recent: boolean }>(
+      `select created_at > now() - interval '1 day' recent from public.plan_creations where plan_id = '${plan}'`,
+    )).rows;
+    expect(row).toEqual([{ recent: true }]);
+    const seen = await asStudent(student, "select distinct user_id from public.plan_creations");
+    expect(seen.rows.map((r) => r.user_id)).toEqual([student]);
+  });
+
+  it("removes the records with the student's account", async () => {
+    const student = await newStudent();
+    await planWith(student, "completed");
+    await db.exec(`delete from auth.users where id = '${student}'`);
+    expect(await records(student)).toEqual([]);
+  });
+});
