@@ -1,7 +1,9 @@
 import type { PlanDetail } from "@/server/db/plans";
+import { LOCKED_SCHEDULE_TEXT } from "./access";
 import { ItemStateBadge } from "./badges";
 import { formatDuration, formatShortDate, formatTimestamp } from "./format";
 import { itemState, type DayGoal, type ItemState, type ScheduleContext, type ScheduledItem } from "./overview";
+import { ResumeOverlayButton } from "./plan-actions-panel";
 
 export type PlanVideo = PlanDetail["sections"][number]["videos"][number];
 /** The plan's videos by id, as loaded for its page. */
@@ -146,5 +148,60 @@ export function SectionList({
         );
       })}
     </ol>
+  );
+}
+
+/**
+ * A paused plan's day-by-day list, locked: only the days given (the caller passes just the
+ * first few, so the rest is never rendered), titles as plain text, fading out under a CSS
+ * mask (the text itself keeps full colour). Hidden from screen readers, which get one line
+ * instead; the button over the fade opens the Resume confirmation.
+ */
+export function LockedTeaser({
+  goals,
+  videos,
+  sectionNames,
+  buttonLabel,
+}: {
+  goals: DayGoal[];
+  videos: VideoMap;
+  sectionNames: Map<string, string>;
+  buttonLabel: string;
+}) {
+  const fade = "linear-gradient(to bottom, #000 35%, transparent 92%)";
+  return (
+    <div className="relative">
+      <p className="sr-only">{LOCKED_SCHEDULE_TEXT}</p>
+      <ol
+        aria-hidden="true"
+        inert
+        className="grid min-h-48 gap-2 pb-20 select-none"
+        style={{ maskImage: fade, WebkitMaskImage: fade }}
+      >
+        {goals.map((goal) => (
+          <li key={goal.id} className="rounded-lg border p-3">
+            <p className="font-medium">
+              {formatShortDate(goal.date)}
+              {goal.isBuffer && " · Catch-up day"}
+            </p>
+            {goal.isBuffer ? (
+              <p className="text-sm">Catch up on anything left over and revise. No new videos.</p>
+            ) : (
+              <ul className="text-sm">
+                {goal.items.map((item, index) => (
+                  <li key={index}>{videos.get(item.videoId)?.title}</li>
+                ))}
+              </ul>
+            )}
+            {goal.quizSectionId && sectionNames.has(goal.quizSectionId) && (
+              <p className="mt-1 text-sm">Quiz: {sectionNames.get(goal.quizSectionId)}</p>
+            )}
+          </li>
+        ))}
+      </ol>
+      <div className="absolute inset-x-0 bottom-4 flex justify-center px-4">
+        <ResumeOverlayButton label={buttonLabel} />
+      </div>
+    </div>
   );
 }

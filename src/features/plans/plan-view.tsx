@@ -1,6 +1,6 @@
 import type { PlanDetail } from "@/server/db/plans";
 import { Button } from "@/components/ui/button";
-import { planAccess, type PlanAccess } from "./access";
+import { planAccess, resumeButtonLabel, visibleDays, type PlanAccess } from "./access";
 import { formatDuration, formatLongDate } from "./format";
 import {
   nextVideoId,
@@ -12,26 +12,55 @@ import {
   todayGoal,
   type ScheduleContext,
 } from "./overview";
-import { PlanActionsPanel } from "./plan-actions-panel";
+import { PlanActionsPanel, PlanActionsProvider } from "./plan-actions-panel";
 import { PlanHeader, ProgressBlock } from "./plan-header";
-import { DayByDay, SectionList, VideoLine, toDayGoals, type VideoMap } from "./schedule-view";
+import { DayByDay, LockedTeaser, SectionList, VideoLine, toDayGoals, type VideoMap } from "./schedule-view";
+import type { ActivePlanRef } from "./start-gate";
 import type { PlanStatus } from "./status";
 
 /**
  * A plan's page. What it shows depends on the plan's status (see planAccess): an overview
  * for active and paused plans, a read-only summary for finished ones.
+ * `otherActivePlan` is the student's active plan if it is not this one.
  */
-export function PlanView({ detail, today, timeZone }: { detail: PlanDetail; today: string; timeZone: string }) {
+export function PlanView({
+  detail,
+  today,
+  timeZone,
+  otherActivePlan,
+}: {
+  detail: PlanDetail;
+  today: string;
+  timeZone: string;
+  otherActivePlan: ActivePlanRef | null;
+}) {
   const status = detail.plan.status as PlanStatus;
   const access = planAccess(status);
   return access.view === "summary" ? (
     <PlanSummary detail={detail} timeZone={timeZone} />
   ) : (
-    <PlanOverview detail={detail} access={access} ctx={scheduleContext(status, detail.changes, today)} />
+    <PlanActionsProvider planId={detail.plan.id}>
+      <PlanOverview
+        detail={detail}
+        access={access}
+        ctx={scheduleContext(status, detail.changes, today)}
+        otherActivePlan={otherActivePlan}
+      />
+    </PlanActionsProvider>
   );
 }
 
-function PlanOverview({ detail, access, ctx }: { detail: PlanDetail; access: PlanAccess; ctx: ScheduleContext }) {
+function PlanOverview({
+  detail,
+  access,
+  ctx,
+  otherActivePlan,
+}: {
+  detail: PlanDetail;
+  access: PlanAccess;
+  ctx: ScheduleContext;
+  otherActivePlan: ActivePlanRef | null;
+}) {
   const { plan, sections, completedVideoIds: done } = detail;
   const goals = toDayGoals(detail);
   const allVideos = sections.flatMap((s) => s.videos);
@@ -40,6 +69,9 @@ function PlanOverview({ detail, access, ctx }: { detail: PlanDetail; access: Pla
   const progress = planProgress(allVideos.map((v) => v.id), done);
   const dates = planDates(plan.start_date, plan.duration_days, goals);
   const next = nextVideoId(goals, ctx, done);
+  // Only the days this status may see are rendered; the rest never reach the browser.
+  const days = visibleDays(access, goals);
+  const sectionNames = new Map(sections.map((s) => [s.id, s.name]));
 
   return (
     <div className="grid gap-8">
@@ -50,6 +82,8 @@ function PlanOverview({ detail, access, ctx }: { detail: PlanDetail; access: Pla
         // A paused plan's end moves when it is resumed.
         endLabel={access.hub ? "Ends" : "Planned end"}
       />
+
+      <ProgressBlock {...progress} />
 
       {access.notice && (
         <p role="status" className="rounded-xl border-2 border-dashed p-4 font-medium">
@@ -73,9 +107,7 @@ function PlanOverview({ detail, access, ctx }: { detail: PlanDetail; access: Pla
         </div>
       )}
 
-      <PlanActionsPanel planId={plan.id} actions={access.actions} />
-
-      <ProgressBlock {...progress} />
+      <PlanActionsPanel actions={access.actions} />
 
       <section aria-labelledby="sections-heading" className="grid gap-3">
         <h2 id="sections-heading" className="text-lg font-semibold">
@@ -84,18 +116,23 @@ function PlanOverview({ detail, access, ctx }: { detail: PlanDetail; access: Pla
         <SectionList sections={sections} done={done} quizDay={quizDays(goals)} />
       </section>
 
-      <section aria-labelledby="days-heading" className="grid gap-3">
-        <h2 id="days-heading" className="text-lg font-semibold">
-          Day by day
-        </h2>
-        <DayByDay
-          goals={goals}
-          videos={videos}
-          sectionNames={new Map(sections.map((s) => [s.id, s.name]))}
-          done={done}
-          ctx={ctx}
-        />
-      </section>
+      {access.schedule !== "none" && (
+        <section aria-labelledby="days-heading" className="grid gap-3">
+          <h2 id="days-heading" className="text-lg font-semibold">
+            Day by day
+          </h2>
+          {access.schedule === "full" ? (
+            <DayByDay goals={days} videos={videos} sectionNames={sectionNames} done={done} ctx={ctx} />
+          ) : (
+            <LockedTeaser
+              goals={days}
+              videos={videos}
+              sectionNames={sectionNames}
+              buttonLabel={resumeButtonLabel(otherActivePlan)}
+            />
+          )}
+        </section>
+      )}
     </div>
   );
 }

@@ -8,7 +8,7 @@ import { studentTimeZone } from "@/features/plans/local-today";
 import { PlanView } from "@/features/plans/plan-view";
 import { getVerifiedUser } from "@/server/db/auth";
 import { toLocalDate } from "@/lib/dates";
-import { getPlanDetail } from "@/server/db/plans";
+import { getPlanDetail, listOtherPlans } from "@/server/db/plans";
 
 export const metadata: Metadata = { title: `Plan · ${brand.name}` };
 
@@ -21,9 +21,21 @@ async function Plan({ params }: { params: Params }) {
   if (!user) redirect("/login");
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
-  const [detail, timeZone] = await Promise.all([getPlanDetail(user.id, id), studentTimeZone(user.id)]);
+  const [detail, timeZone, others] = await Promise.all([
+    getPlanDetail(user.id, id),
+    studentTimeZone(user.id),
+    listOtherPlans(user.id, id),
+  ]);
   if (!detail) notFound();
-  return <PlanView detail={detail} today={toLocalDate(new Date(), timeZone)} timeZone={timeZone} />;
+  const otherActive = others.find((p) => p.status === "active");
+  return (
+    <PlanView
+      detail={detail}
+      today={toLocalDate(new Date(), timeZone)}
+      timeZone={timeZone}
+      otherActivePlan={otherActive ? { id: otherActive.id, subject: otherActive.subject } : null}
+    />
+  );
 }
 
 export default function PlanPage({ params }: { params: Params }) {

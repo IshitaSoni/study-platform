@@ -7,7 +7,8 @@ import { checkActiveSlot, type ActivePlanRef } from "./start-gate";
  * (supabase/migrations/20261209090000_plan_status_changes.sql).
  *
  *   active -> paused
- *   paused -> active      only if no other plan is active (the free-tier rule in limits.ts)
+ *   paused -> active      switches plans: any active plan in the way of the free-tier rule
+ *                         (limits.ts) is paused first, after the student confirms
  *   active -> completed
  *   paused -> completed
  * A completed plan stays completed. 'abandoned' exists in the schema but is not used.
@@ -25,8 +26,13 @@ export interface TransitionContext {
 }
 
 export type TransitionResult =
-  | { ok: true; to: PlanStatus }
-  | { ok: false; reason: "not_allowed" | "active_limit"; message: string };
+  | {
+      ok: true;
+      to: PlanStatus;
+      /** Plans to pause first, so this one can become active (resuming switches plans). */
+      pauses: ActivePlanRef[];
+    }
+  | { ok: false; reason: "not_allowed"; message: string };
 
 const NOT_ALLOWED: Record<PlanAction, string> = {
   pause: "Only an active plan can be paused.",
@@ -51,20 +57,20 @@ export function planTransition(
   }
 
   if (action === "resume") {
-    // The active-plan rule from starting a new plan; resuming adds no saved plan.
+    // The active-plan rule from starting a new plan (resuming adds no saved plan). If it is
+    // in the way, the active plans are paused first: resuming switches plans.
     const gate = checkActiveSlot(context.tier, context.otherActivePlans);
-    if (!gate.allowed) {
-      return {
-        ok: false,
-        reason: "active_limit",
-        message: gate.plan
-          ? `You already have an active plan: ${gate.plan.subject}. Finish or pause it to resume this one.`
-          : gate.message,
-      };
-    }
+    return { ok: true, to, pauses: gate.allowed ? [] : context.otherActivePlans };
   }
 
-  return { ok: true, to };
+  return { ok: true, to, pauses: [] };
+}
+
+/** The line the Resume confirmation starts with when resuming switches plans. */
+export function switchMessage(pauses: ActivePlanRef[]): string | null {
+  if (pauses.length === 0) return null;
+  const names = pauses.map((p) => p.subject).join(" and ");
+  return `Resuming this plan will pause ${names}. You can resume ${pauses.length === 1 ? "it" : "them"} later.`;
 }
 
 /** Buttons to show for a plan. The limits are checked when one is pressed. */
