@@ -9,7 +9,7 @@ import { changePlanStatus, previewPlanStatus, type StatusPreview } from "./statu
 const LABELS: Record<PlanAction, string> = {
   pause: "Pause",
   resume: "Resume",
-  finish: "Mark as finished",
+  finish: "Finish",
 };
 
 /** Pause / Resume / Mark as finished, each with a confirmation step that the server writes. */
@@ -74,7 +74,11 @@ export function PlanActionsPanel({ planId, actions }: { planId: string; actions:
       {preview && (
         <section
           aria-labelledby="confirm-heading"
-          className="grid gap-3 rounded-xl border bg-card p-4"
+          className={
+            preview.action === "finish"
+              ? "grid gap-3 rounded-xl border-2 border-destructive bg-card p-4"
+              : "grid gap-3 rounded-xl border bg-card p-4"
+          }
         >
           <h2
             id="confirm-heading"
@@ -90,7 +94,12 @@ export function PlanActionsPanel({ planId, actions }: { planId: string; actions:
             ))}
           </ul>
           <div className="flex flex-wrap gap-3">
-            <Button type="button" size="lg" disabled={saving} onClick={confirm}>
+            <Button
+              type="button"
+              size="lg"
+              disabled={saving}
+              onClick={confirm}
+            >
               {saving ? "Saving…" : preview.confirmLabel}
             </Button>
             <Button

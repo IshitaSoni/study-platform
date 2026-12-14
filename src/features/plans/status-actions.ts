@@ -106,6 +106,9 @@ async function load(raw: unknown): Promise<Loaded> {
   return { ok: true, userId: user.id, action, detail, today, unfinished, resume };
 }
 
+const FINISH_WARNING =
+  "Finishing is permanent. You won't be able to reopen this plan or watch its videos in the hub on the free plan. Your notes and summary stay available.";
+
 const videosText = (n: number) => `${n} ${n === 1 ? "video" : "videos"}`;
 
 /** What the confirmation step says before anything changes. */
@@ -148,14 +151,12 @@ export async function previewPlanStatus(raw: unknown): Promise<StatusPreview> {
     return {
       status: "ok",
       action,
-      title: "Mark this plan as finished?",
+      title: "Finish this plan?",
       lines: [
-        "It moves to Completed. You can still open it, with your notes and progress.",
-        ...(unfinished > 0
-          ? [`You have ${videosText(unfinished)} left. A finished plan cannot be resumed.`]
-          : ["A finished plan cannot be resumed."]),
+        FINISH_WARNING,
+        ...(unfinished > 0 ? [`You still have ${videosText(unfinished)} left in this plan.`] : []),
       ],
-      confirmLabel: "Yes, mark as finished",
+      confirmLabel: "Yes, finish permanently",
     };
   } catch {
     return { status: "error", message: GENERIC_PLAN_MESSAGE };
