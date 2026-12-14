@@ -48,6 +48,7 @@ export type Database = {
           start_seconds: number | null
           video_id: string
         }
+        ComputedFields: never
         Insert: {
           day_goal_id: string
           end_seconds?: number | null
@@ -90,6 +91,7 @@ export type Database = {
           quiz_section_id: string | null
           section_id: string | null
         }
+        ComputedFields: never
         Insert: {
           goal_date: string
           id?: string
@@ -132,7 +134,7 @@ export type Database = {
       }
       notes: {
         Row: {
-          content: Json
+          content: NonNullable<Json>
           created_at: string
           id: string
           plan_id: string
@@ -141,8 +143,9 @@ export type Database = {
           user_id: string
           video_id: string
         }
+        ComputedFields: never
         Insert: {
-          content?: Json
+          content?: NonNullable<Json>
           created_at?: string
           id?: string
           plan_id: string
@@ -152,7 +155,7 @@ export type Database = {
           video_id: string
         }
         Update: {
-          content?: Json
+          content?: NonNullable<Json>
           created_at?: string
           id?: string
           plan_id?: string
@@ -187,6 +190,7 @@ export type Database = {
           seq: number
           status: Database["public"]["Enums"]["plan_status"]
         }
+        ComputedFields: never
         Insert: {
           changed_at?: string
           changed_on: string
@@ -227,6 +231,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           daily_minutes: number
@@ -273,6 +278,7 @@ export type Database = {
           video_count: number
           youtube_playlist_id: string
         }
+        ComputedFields: never
         Insert: {
           channel_title?: string | null
           fetched_at?: string
@@ -301,6 +307,7 @@ export type Database = {
           timezone: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           daily_study_minutes?: number
@@ -326,6 +333,7 @@ export type Database = {
           video_id: string
           watched_seconds: number
         }
+        ComputedFields: never
         Insert: {
           completed_at?: string | null
           plan_id: string
@@ -367,6 +375,7 @@ export type Database = {
           reason: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -396,18 +405,19 @@ export type Database = {
           correct_index: number
           explanation: string
           id: string
-          options: Json
+          options: NonNullable<Json>
           position: number
           question: string
           quiz_id: string
           source_video_id: string
           timestamp_seconds: number
         }
+        ComputedFields: never
         Insert: {
           correct_index: number
           explanation: string
           id?: string
-          options: Json
+          options: NonNullable<Json>
           position: number
           question: string
           quiz_id: string
@@ -418,7 +428,7 @@ export type Database = {
           correct_index?: number
           explanation?: string
           id?: string
-          options?: Json
+          options?: NonNullable<Json>
           position?: number
           question?: string
           quiz_id?: string
@@ -444,7 +454,7 @@ export type Database = {
       }
       quiz_attempts: {
         Row: {
-          answers: Json
+          answers: NonNullable<Json>
           id: string
           kind: Database["public"]["Enums"]["quiz_kind"]
           plan_id: string
@@ -454,8 +464,9 @@ export type Database = {
           total: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
-          answers: Json
+          answers: NonNullable<Json>
           id?: string
           kind: Database["public"]["Enums"]["quiz_kind"]
           plan_id: string
@@ -466,7 +477,7 @@ export type Database = {
           user_id: string
         }
         Update: {
-          answers?: Json
+          answers?: NonNullable<Json>
           id?: string
           kind?: Database["public"]["Enums"]["quiz_kind"]
           plan_id?: string
@@ -502,6 +513,7 @@ export type Database = {
           section_key: string
           section_name: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -534,6 +546,7 @@ export type Database = {
           section_id: string
           video_id: string
         }
+        ComputedFields: never
         Insert: {
           position: number
           section_id: string
@@ -568,6 +581,7 @@ export type Database = {
           plan_id: string
           position: number
         }
+        ComputedFields: never
         Insert: {
           id?: string
           name: string
@@ -597,6 +611,7 @@ export type Database = {
           day: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           activity: Database["public"]["Enums"]["activity_type"]
           created_at?: string
@@ -621,6 +636,7 @@ export type Database = {
           title: string
           youtube_video_id: string
         }
+        ComputedFields: never
         Insert: {
           duration_seconds: number
           fetched_at?: string
@@ -654,9 +670,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      owns_day_goal: { Args: { p_day_goal_id: string }; Returns: boolean }
-      owns_plan: { Args: { p_plan_id: string }; Returns: boolean }
-      owns_section: { Args: { p_section_id: string }; Returns: boolean }
+      [_ in never]: never
     }
     Enums: {
       activity_type: "video" | "quiz" | "rest" | "freeze"
