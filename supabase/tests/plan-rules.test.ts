@@ -410,3 +410,137 @@ describe("new plans per 30 days (20261214090000)", () => {
     expect(await records(student)).toEqual([]);
   });
 });
+
+describe("progress rules (20261215090000)", () => {
+  /** An active plan with one section holding one video, plus a video that is not in it. */
+  async function planWithVideo(student: string) {
+    const plan = await planWith(student, "active");
+    const section = uuid("dddddddd");
+    const video = uuid("eeeeeeee");
+    const outside = uuid("eeeeeeee");
+    await db.exec(`
+      insert into public.videos (id, playlist_id, youtube_video_id, title, duration_seconds, position)
+        values ('${video}', '${PLAYLIST}', 'v${counter}a', 'V', 600, ${counter * 2}),
+               ('${outside}', '${PLAYLIST}', 'v${counter}b', 'W', 600, ${counter * 2 + 1});
+      insert into public.sections (id, plan_id, name, position) values ('${section}', '${plan}', 'S1', 0);
+      insert into public.section_videos (section_id, video_id, position) values ('${section}', '${video}', 0);
+    `);
+    return { plan, video, outside };
+  }
+
+  const upsert = (student: string, plan: string, video: string, set: string) =>
+    `insert into public.progress (user_id, video_id, plan_id, ${set.split("=")[0].trim()})
+     values ('${student}', '${video}', '${plan}', ${set.split("=")[1].trim()})
+     on conflict (user_id, video_id, plan_id) do update set ${set}`;
+  const done = (student: string, plan: string, video: string) => upsert(student, plan, video, "completed_at = now()");
+
+  const rows = async (plan: string) =>
+    (
+      await db.query<{ position_seconds: number; completed_at: string | null }>(
+        `select position_seconds, completed_at::text from public.progress where plan_id = '${plan}'`,
+      )
+    ).rows;
+
+  it("saves the playback position and updates it", async () => {
+    const student = await newStudent();
+    const { plan, video } = await planWithVideo(student);
+    expect(await result(student, upsert(student, plan, video, "position_seconds = 120"))).toBe("ok");
+    expect(await result(student, upsert(student, plan, video, "position_seconds = 245"))).toBe("ok");
+    expect((await rows(plan)).map((r) => r.position_seconds)).toEqual([245]);
+  });
+
+  it("refuses a negative position", async () => {
+    const student = await newStudent();
+    const { plan, video } = await planWithVideo(student);
+    expect(await result(student, upsert(student, plan, video, "position_seconds = -1"))).toBe("23514");
+  });
+
+  it("marking done twice keeps one row and the first completion time", async () => {
+    const student = await newStudent();
+    const { plan, video } = await planWithVideo(student);
+    expect(await result(student, done(student, plan, video))).toBe("ok");
+    const first = (await rows(plan))[0].completed_at;
+    expect(await result(student, done(student, plan, video))).toBe("ok");
+    expect(await rows(plan)).toEqual([{ position_seconds: 0, completed_at: first }]);
+  });
+
+  it("ignores a completion time sent by the student (no backdating)", async () => {
+    const student = await newStudent();
+    const { plan, video } = await planWithVideo(student);
+    const sql = upsert(student, plan, video, "completed_at = '2020-01-01T00:00:00Z'");
+    expect(await result(student, sql)).toBe("ok");
+    expect((await rows(plan))[0].completed_at?.startsWith("2020")).toBe(false);
+  });
+
+  it("refuses progress for a video that is not in the plan (PL006)", async () => {
+    const student = await newStudent();
+    const { plan, outside } = await planWithVideo(student);
+    expect(await result(student, done(student, plan, outside))).toBe("PL006");
+  });
+
+  for (const status of ["paused", "completed"] as const) {
+    it(`refuses new progress, changes and deletes on a ${status} plan (PL005), but keeps it readable`, async () => {
+      const student = await newStudent();
+      const { plan, video } = await planWithVideo(student);
+      expect(await result(student, upsert(student, plan, video, "position_seconds = 60"))).toBe("ok");
+      expect(await result(student, setStatus(plan, status))).toBe("ok");
+
+      expect(await result(student, done(student, plan, video))).toBe("PL005");
+      const update = `update public.progress set position_seconds = 90 where plan_id = '${plan}'`;
+      expect(await result(student, update)).toBe("PL005");
+      expect(await result(student, `delete from public.progress where plan_id = '${plan}'`)).toBe("PL005");
+
+      const read = await asStudent(student, `select position_seconds from public.progress where plan_id = '${plan}'`);
+      expect(read.rows).toEqual([{ position_seconds: 60 }]);
+    });
+  }
+
+  it("allows progress again after the plan is resumed", async () => {
+    const student = await newStudent();
+    const { plan, video } = await planWithVideo(student);
+    expect(await result(student, setStatus(plan, "paused"))).toBe("ok");
+    expect(await result(student, setStatus(plan, "active"))).toBe("ok");
+    expect(await result(student, done(student, plan, video))).toBe("ok");
+  });
+
+  it("one student cannot read another student's progress", async () => {
+    const owner = await newStudent();
+    const other = await newStudent();
+    const { plan, video } = await planWithVideo(owner);
+    expect(await result(owner, done(owner, plan, video))).toBe("ok");
+    const read = await asStudent(other, `select * from public.progress where plan_id = '${plan}'`);
+    expect(read.rows).toEqual([]);
+  });
+
+  it("one student cannot write progress on another student's plan, as either student", async () => {
+    const owner = await newStudent();
+    const other = await newStudent();
+    const { plan, video } = await planWithVideo(owner);
+    // The other student cannot see the plan, so the trigger refuses first (PL005); without
+    // it the policy would (42501). Either way nothing is written.
+    const refused = ["PL005", "42501"];
+    // As themselves, on the owner's plan.
+    expect(refused).toContain(await result(other, done(other, plan, video)));
+    // Pretending to be the owner.
+    expect(refused).toContain(await result(other, done(owner, plan, video)));
+    expect(await rows(plan)).toEqual([]);
+  });
+
+  it("one student cannot change or delete another student's progress", async () => {
+    const owner = await newStudent();
+    const other = await newStudent();
+    const { plan, video } = await planWithVideo(owner);
+    expect(await result(owner, upsert(owner, plan, video, "position_seconds = 30"))).toBe("ok");
+    await asStudent(other, `update public.progress set position_seconds = 999 where plan_id = '${plan}'`);
+    await asStudent(other, `delete from public.progress where plan_id = '${plan}'`);
+    expect((await rows(plan)).map((r) => r.position_seconds)).toEqual([30]);
+  });
+
+  it("progress cannot be moved to another video", async () => {
+    const student = await newStudent();
+    const { plan, video, outside } = await planWithVideo(student);
+    expect(await result(student, done(student, plan, video))).toBe("ok");
+    const move = `update public.progress set video_id = '${outside}' where plan_id = '${plan}'`;
+    expect(await result(student, move)).not.toBe("ok");
+  });
+});
