@@ -10,7 +10,8 @@
 - At most 5 new plans per student in any rolling 30 days, any status (migration `20261214090000_new_plans_per_30_days.sql`; review, then `pnpm db:migrate --dry-run`, `pnpm db:migrate`, and `pnpm db:types`; the new table was added to the types by hand).
 - Streak maths: days when no plan was active (paused or finished) are never missed (`isPlanDay` in `features/streaks/streaks.ts`, built from `activePeriods` in `features/plans/timeline.ts`). The streak calendar UI must pass it.
 - Plan pages by status (`planAccess`): active overview with today's goal, catch-up, sections with quiz days and the day-by-day list; paused read-only overview; completed summary. Dashboard cards show the status as text. Continue opens the next unfinished video in the hub.
-- Learning hub `/plans/[id]/watch/[videoId]` (active plans only): YouTube IFrame player, course sidebar, Previous and Next, Mark as complete (also when a video ends), resume from the saved position, "Next video" offer without autoplay, notes placeholder. Database rules in migration `20261215090000_progress_rules.sql` (applied).
+
+- Learning hub `/plans/[id]/watch/[videoId]` (active plans only): YouTube IFrame player, course sidebar, Previous and Next, Mark as complete (also when a video ends), resume from the saved position, "Next video" offer without autoplay, notes placeholder. Database rules in migration `20261215090000_progress_rules.sql` (applied).
 
 ## Before deployment (do not skip)
 
