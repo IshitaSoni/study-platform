@@ -7,7 +7,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { brand } from "@/config/brand";
 import { signOut } from "@/features/auth/actions";
 import { TimezoneSync } from "@/features/auth/timezone-sync";
-import { PlanList } from "@/features/plans/plan-list";
+import { PlanGroups } from "@/features/plans/plan-list";
 import { getVerifiedUser } from "@/server/db/auth";
 import { listPlans } from "@/server/db/plans";
 import { getTimezone } from "@/server/db/profiles";
@@ -27,13 +27,17 @@ async function Dashboard() {
         <h1 className="text-2xl font-bold tracking-tight">Welcome</h1>
         <p className="break-all text-muted-foreground">Signed in as {user.email}</p>
       </div>
-      <h2 className="text-lg font-semibold">Your plans</h2>
+      {plans.length > 0 && !plans.some((p) => p.status === "active") && (
+        <Link href="/plans/new" className={`${buttonVariants({ size: "lg" })} justify-self-start`}>
+          Create a plan
+        </Link>
+      )}
       {plans.length > 0 ? (
-        <PlanList plans={plans} />
+        <PlanGroups plans={plans} />
       ) : (
         <div className="grid justify-items-center gap-3 rounded-xl border border-dashed p-8">
           <p>No plans yet</p>
-          <Link href="/#plan" className={buttonVariants({ size: "lg" })}>
+          <Link href="/plans/new" className={buttonVariants({ size: "lg" })}>
             Create a plan
           </Link>
         </div>

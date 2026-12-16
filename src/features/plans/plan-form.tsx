@@ -1,63 +1,195 @@
 "use client";
 
-import { useState } from "react";
+import { useActionState, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { suggestPlaylistsAction, type SuggestState } from "./actions";
+import { ACTIVE_PLAN_NOTICE_ID, ActivePlanNotice } from "./active-plan-notice";
+import { LEVELS } from "./input";
+import { createPlan, previewPlan, type PreviewState } from "./plan-actions";
+import { PlanPreview, type PreviewChange } from "./plan-preview";
+import { SuggestionList } from "./suggestion-list";
 
-const levels = ["Beginner", "Intermediate", "Advanced"] as const;
+const idle: SuggestState = { status: "idle" };
 
-// Placeholder form: not connected to anything yet.
-export function PlanForm() {
-  const [submitted, setSubmitted] = useState(false);
+/** `blocked`: the student already has an active plan, so searching is switched off. */
+export function PlanForm({ blocked = false }: { blocked?: boolean }) {
+  const [state, formAction, pending] = useActionState(suggestPlaylistsAction, idle);
+  // Controlled, so the values stay in the form after it is submitted.
+  const [subject, setSubject] = useState("");
+  const [durationDays, setDurationDays] = useState("30");
+  const [dailyMinutes, setDailyMinutes] = useState("90");
+  const [level, setLevel] = useState<string>("beginner");
+  const [preview, setPreview] = useState<PreviewState | null>(null);
+  const [chosenId, setChosenId] = useState<string | null>(null);
+  const [loadingPreview, startPreview] = useTransition();
+  const [creating, startCreate] = useTransition();
+  const [createError, setCreateError] = useState("");
+
+  const okPreview = preview?.status === "ok" ? preview : null;
+
+  function showPreview(request: Record<string, unknown>) {
+    setCreateError("");
+    startPreview(async () => {
+      const next = await previewPlan(request);
+      // The AI note comes with the first preview only; keep it while the student adjusts.
+      setPreview((previous) =>
+        next.status === "ok" && !next.aiNote && previous?.status === "ok" && previous.aiNote
+          ? { ...next, aiNote: previous.aiNote }
+          : next,
+      );
+    });
+  }
+
+  function choose(playlistId: string) {
+    if (state.status !== "ok") return;
+    setChosenId(playlistId);
+    showPreview({ ...state.input, playlistId });
+  }
+
+  function change(patch: PreviewChange) {
+    if (!okPreview) return;
+    showPreview({ ...okPreview.request, ...patch });
+  }
+
+  function confirm() {
+    if (!okPreview) return;
+    setCreateError("");
+    startCreate(async () => {
+      // On success the server redirects to the dashboard; only a failure comes back.
+      const result = await createPlan(okPreview.request);
+      if (result) setCreateError(result.message);
+    });
+  }
 
   return (
-    <form
-      className="grid w-full gap-5 rounded-xl border bg-card p-5 text-left shadow-sm sm:p-6"
-      onSubmit={(e) => {
-        e.preventDefault();
-        setSubmitted(true);
-      }}
-    >
-      <div className="grid gap-2">
-        <Label htmlFor="subject">Subject</Label>
-        <Input id="subject" name="subject" placeholder="e.g. Machine Learning" required />
-      </div>
-
-      <div className="grid gap-5 sm:grid-cols-2">
+    <div className="grid w-full gap-6">
+      <form
+        action={formAction}
+        onSubmit={() => {
+          setPreview(null);
+          setChosenId(null);
+        }}
+        className="grid w-full gap-5 rounded-xl border bg-card p-5 text-left shadow-sm sm:p-6"
+      >
         <div className="grid gap-2">
-          <Label htmlFor="days">Duration (days)</Label>
-          <Input id="days" name="days" type="number" inputMode="numeric" min={1} max={365} defaultValue={30} required />
+          <Label htmlFor="subject">Subject</Label>
+          <Input
+            id="subject"
+            name="subject"
+            placeholder="e.g. Machine Learning"
+            value={subject}
+            onChange={(e) => setSubject(e.target.value)}
+            maxLength={100}
+            required
+          />
         </div>
-        <div className="grid gap-2">
-          <Label htmlFor="minutes">Daily minutes</Label>
-          <Input id="minutes" name="minutes" type="number" inputMode="numeric" min={10} max={600} step={5} defaultValue={90} required />
-        </div>
-      </div>
 
-      <div className="grid gap-2">
-        <Label htmlFor="level">Level</Label>
-        <select
-          id="level"
-          name="level"
-          defaultValue="Beginner"
-          className="h-9 w-full rounded-lg border border-input bg-transparent px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+        <div className="grid gap-5 sm:grid-cols-2">
+          <div className="grid gap-2">
+            <Label htmlFor="durationDays">Duration (days)</Label>
+            <Input
+              id="durationDays"
+              name="durationDays"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={365}
+              value={durationDays}
+              onChange={(e) => setDurationDays(e.target.value)}
+              required
+            />
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor="dailyMinutes">Daily minutes</Label>
+            <Input
+              id="dailyMinutes"
+              name="dailyMinutes"
+              type="number"
+              inputMode="numeric"
+              min={10}
+              max={600}
+              step={5}
+              value={dailyMinutes}
+              onChange={(e) => setDailyMinutes(e.target.value)}
+              required
+            />
+          </div>
+        </div>
+
+        <div className="grid gap-2">
+          <Label htmlFor="level">Level</Label>
+          <select
+            id="level"
+            name="level"
+            value={level}
+            onChange={(e) => setLevel(e.target.value)}
+            className="h-9 w-full rounded-lg border border-input bg-transparent px-3 text-sm capitalize outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            {LEVELS.map((value) => (
+              <option key={value} value={value} className="capitalize">
+                {value}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <Button
+          type="submit"
+          size="lg"
+          disabled={pending || blocked}
+          aria-describedby={blocked ? ACTIVE_PLAN_NOTICE_ID : undefined}
         >
-          {levels.map((l) => (
-            <option key={l} value={l}>
-              {l}
-            </option>
-          ))}
-        </select>
+          {pending ? "Finding playlists…" : "Suggest playlists"}
+        </Button>
+
+        <div aria-live="polite" className="min-h-5 text-sm">
+          {pending && <p className="text-muted-foreground">Searching YouTube and ranking the results. This can take up to a minute.</p>}
+          {!pending && state.status === "error" && state.activePlan !== undefined && (
+            <ActivePlanNotice plan={state.activePlan} message={state.message} />
+          )}
+          {!pending && state.status === "error" && state.activePlan === undefined && (
+            <p role="alert" className="text-destructive">
+              {state.message}
+            </p>
+          )}
+        </div>
+      </form>
+
+      {!pending && state.status === "ok" && (
+        <SuggestionList
+          input={state.input}
+          suggestions={state.suggestions}
+          chosenId={chosenId}
+          busy={loadingPreview}
+          onChoose={choose}
+        />
+      )}
+
+      <div aria-live="polite">
+        {loadingPreview && (
+          <p role="status" className="text-muted-foreground">
+            Building your plan…
+          </p>
+        )}
+        {preview?.status === "error" && !loadingPreview && (
+          <p role="alert" className="text-destructive">
+            {preview.message}
+          </p>
+        )}
       </div>
 
-      <Button type="submit" size="lg">
-        Suggest playlists
-      </Button>
-
-      <p role="status" className="min-h-5 text-sm text-muted-foreground">
-        {submitted ? "Plan generation is not built yet. Coming soon." : ""}
-      </p>
-    </form>
+      {okPreview && (
+        <PlanPreview
+          state={okPreview}
+          busy={loadingPreview}
+          creating={creating}
+          error={createError}
+          onChange={change}
+          onConfirm={confirm}
+        />
+      )}
+    </div>
   );
 }
