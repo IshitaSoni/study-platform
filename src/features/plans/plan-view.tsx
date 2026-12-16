@@ -1,5 +1,7 @@
 import type { PlanDetail } from "@/server/db/plans";
-import { Button } from "@/components/ui/button";
+import Link from "next/link";
+import { buttonVariants } from "@/components/ui/button";
+import { watchHref } from "@/features/hub/playback";
 import { planAccess, resumeButtonLabel, visibleDays, type PlanAccess } from "./access";
 import { formatDuration, formatLongDate } from "./format";
 import {
@@ -97,12 +99,15 @@ function PlanOverview({
 
       {access.continueButton && next && (
         <div className="grid gap-1">
-          {/* Opens the next unfinished video in the hub, which part 2 builds. */}
-          <Button type="button" size="lg" disabled aria-describedby="continue-note" className="justify-self-start">
+          <Link
+            href={watchHref(plan.id, next)}
+            aria-describedby="continue-note"
+            className={`${buttonVariants({ size: "lg" })} justify-self-start`}
+          >
             Continue
-          </Button>
+          </Link>
           <p id="continue-note" className="text-sm text-muted-foreground">
-            Coming next: the learning hub. Your next video is {videos.get(next)?.title}.
+            Next up: {videos.get(next)?.title}
           </p>
         </div>
       )}

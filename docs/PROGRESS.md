@@ -9,7 +9,8 @@
 - Plan page `/plans/[id]` with Pause, Resume and Mark as finished, each with a confirmation step. Dashboard groups plans into Active, Paused plans and Completed. At most 3 saved plans (active + paused). Resuming rebuilds the rest of the schedule from today with `rebalanceSchedule`. Needs migrations `20261209090000_plan_status_changes.sql` (status history, rules and the saved-plan cap) and `20261209100000_lock_plan_columns.sql` (students cannot change a plan's owner, dates or length); push them before using these pages, then regenerate `src/server/db/types.ts` (the new table was added to it by hand). Database rules are tested in `supabase/tests/plan-rules.test.ts`.
 - At most 5 new plans per student in any rolling 30 days, any status (migration `20261214090000_new_plans_per_30_days.sql`; review, then `pnpm db:migrate --dry-run`, `pnpm db:migrate`, and `pnpm db:types`; the new table was added to the types by hand).
 - Streak maths: days when no plan was active (paused or finished) are never missed (`isPlanDay` in `features/streaks/streaks.ts`, built from `activePeriods` in `features/plans/timeline.ts`). The streak calendar UI must pass it.
-- Plan pages by status (`planAccess`): active overview with today's goal, catch-up, sections with quiz days and the day-by-day list; paused read-only overview; completed summary. Dashboard cards show the status as text. Continue is disabled ("Coming next") until the hub exists.
+- Plan pages by status (`planAccess`): active overview with today's goal, catch-up, sections with quiz days and the day-by-day list; paused read-only overview; completed summary. Dashboard cards show the status as text. Continue opens the next unfinished video in the hub.
+- Learning hub `/plans/[id]/watch/[videoId]` (active plans only): YouTube IFrame player, course sidebar, Previous and Next, Mark as complete (also when a video ends), resume from the saved position, "Next video" offer without autoplay, notes placeholder. Database rules in migration `20261215090000_progress_rules.sql` (applied).
 
 ## Before deployment (do not skip)
 
@@ -20,6 +21,6 @@
 
 ## Next
 
-- Learning hub (video, notes, marking videos complete; hub routes must call `hubRedirect`), streak calendar (pass `isPlanDay`), quizzes.
+- Notes in the hub (step 5; with the draggable divider between video and notes), streak calendar (pass `isPlanDay`; record the day in `completeVideo` in `src/features/hub/hub-actions.ts` when `markVideoDone` returns `firstTime`), quizzes.
 - After the learning hub: require progress before a plan can be finished (for example 80% of videos done, or the end date passed), in the database as well as in `status.ts`.
 - Pasting your own playlist link (PRD 6.1) and editing a saved plan (shift days, rest days).

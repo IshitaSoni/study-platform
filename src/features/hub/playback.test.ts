@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   completes,
+  hubEntry,
   neighbours,
   nextUnfinished,
   resumeAt,
@@ -8,6 +9,7 @@ import {
   shouldSavePosition,
   sidebar,
   studyOrder,
+  watchHref,
   type HubSection,
 } from "./playback";
 
@@ -137,5 +139,26 @@ describe("sidebar", () => {
       { id: "c", done: true, current: true },
       { id: "d", done: false, current: false },
     ]);
+  });
+});
+
+describe("hubEntry", () => {
+  it("opens a video of an active plan", () => {
+    expect(hubEntry(null, order, "b")).toEqual({ kind: "open" });
+  });
+
+  it("redirects when the plan is not active, even for a video that is not in it", () => {
+    expect(hubEntry("/plans/p", order, "b")).toEqual({ kind: "redirect", to: "/plans/p" });
+    expect(hubEntry("/plans/p", order, "zzz")).toEqual({ kind: "redirect", to: "/plans/p" });
+  });
+
+  it("is a 404 for a video that is not in the plan", () => {
+    expect(hubEntry(null, order, "zzz")).toEqual({ kind: "not_found" });
+  });
+});
+
+describe("watchHref", () => {
+  it("links to the hub page for a video of a plan", () => {
+    expect(watchHref("p1", "v1")).toBe("/plans/p1/watch/v1");
   });
 });

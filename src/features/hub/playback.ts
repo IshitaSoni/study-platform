@@ -4,6 +4,10 @@
  * player share the same rules.
  */
 
+/** The hub page for one video of a plan. */
+export const watchHref = (planId: string, videoId: string) =>
+  `/plans/${encodeURIComponent(planId)}/watch/${encodeURIComponent(videoId)}`;
+
 export interface HubSection {
   id: string;
   name: string;
@@ -111,4 +115,16 @@ export function sidebar(sections: HubSection[], done: ReadonlySet<string>, curre
     open: s.videoIds.includes(currentId),
     videos: s.videoIds.map((id) => ({ id, done: done.has(id), current: id === currentId })),
   }));
+}
+
+export type HubEntry = { kind: "open" } | { kind: "redirect"; to: string } | { kind: "not_found" };
+
+/**
+ * Whether the hub opens a video. A plan that is not active sends the student to its page
+ * (hubRedirect, the plan-status rules); a video that is not in the plan is a 404.
+ */
+export function hubEntry(redirectTo: string | null, order: string[], videoId: string): HubEntry {
+  if (redirectTo) return { kind: "redirect", to: redirectTo };
+  if (!order.includes(videoId)) return { kind: "not_found" };
+  return { kind: "open" };
 }
