@@ -536,6 +536,25 @@ describe("progress rules (20261215090000)", () => {
     expect((await rows(plan)).map((r) => r.position_seconds)).toEqual([30]);
   });
 
+  for (const status of ["active", "paused", "completed"] as const) {
+    it(`deleting a ${status} plan still removes its progress (the cascade is not blocked)`, async () => {
+      const student = await newStudent();
+      const { plan, video } = await planWithVideo(student);
+      expect(await result(student, done(student, plan, video))).toBe("ok");
+      if (status !== "active") expect(await result(student, setStatus(plan, status))).toBe("ok");
+      expect(await result(student, `delete from public.plans where id = '${plan}'`)).toBe("ok");
+      expect(await rows(plan)).toEqual([]);
+    });
+  }
+
+  it("deleting the account removes the student's progress", async () => {
+    const student = await newStudent();
+    const { plan, video } = await planWithVideo(student);
+    expect(await result(student, done(student, plan, video))).toBe("ok");
+    await db.exec(`delete from auth.users where id = '${student}'`);
+    expect(await rows(plan)).toEqual([]);
+  });
+
   it("progress cannot be moved to another video", async () => {
     const student = await newStudent();
     const { plan, video, outside } = await planWithVideo(student);
