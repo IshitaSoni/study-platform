@@ -350,6 +350,7 @@ export type Database = {
         Row: {
           completed_at: string | null
           plan_id: string
+          position_seconds: number
           updated_at: string
           user_id: string
           video_id: string
@@ -359,6 +360,7 @@ export type Database = {
         Insert: {
           completed_at?: string | null
           plan_id: string
+          position_seconds?: number
           updated_at?: string
           user_id: string
           video_id: string
@@ -367,6 +369,7 @@ export type Database = {
         Update: {
           completed_at?: string | null
           plan_id?: string
+          position_seconds?: number
           updated_at?: string
           user_id?: string
           video_id?: string
