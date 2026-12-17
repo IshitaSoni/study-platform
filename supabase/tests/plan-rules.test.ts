@@ -626,6 +626,40 @@ describe("notes rules (20261217090000)", () => {
     });
   }
 
+  // The notes page and the Markdown export read exactly these, with the student's session.
+  const notesPageReads = (plan: string) => [
+    `select id, subject, status from public.plans where id = '${plan}'`,
+    `select s.name, sv.video_id from public.sections s join public.section_videos sv on sv.section_id = s.id where s.plan_id = '${plan}'`,
+    `select video_id, content->>'type' as type, updated_at from public.notes where plan_id = '${plan}'`,
+  ];
+
+  it("another student gets nothing the notes page or export reads (so the app gives a 404)", async () => {
+    const owner = await newStudent();
+    const other = await newStudent();
+    const { plan, video } = await planWithVideo(owner);
+    expect(await result(owner, save(owner, plan, video))).toBe("ok");
+    for (const status of ["active", "paused", "completed"] as const) {
+      if (status !== "active") expect(await result(owner, setStatus(plan, status))).toBe("ok");
+      for (const query of notesPageReads(plan)) expect((await asStudent(other, query)).rows).toEqual([]);
+    }
+  });
+
+  for (const status of ["paused", "completed"] as const) {
+    it(`the owner can still read everything the notes page and export need on a ${status} plan`, async () => {
+      const student = await newStudent();
+      const { plan, video } = await planWithVideo(student);
+      expect(await result(student, save(student, plan, video))).toBe("ok");
+      expect(await result(student, setStatus(plan, status))).toBe("ok");
+      const results = [];
+      for (const query of notesPageReads(plan)) results.push(await asStudent(student, query));
+      const [plans, sections, notes] = results;
+      expect(plans.rows).toMatchObject([{ id: plan, status }]);
+      expect(sections.rows.length).toBeGreaterThan(0);
+      expect(notes.rows).toMatchObject([{ video_id: video, type: "doc" }]);
+      expect(notes.rows[0].updated_at).toBeTruthy();
+    });
+  }
+
   it("one student cannot read, write, change or delete another student's notes", async () => {
     const owner = await newStudent();
     const other = await newStudent();

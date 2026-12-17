@@ -10,7 +10,7 @@ export function ExportNotesLink({ planId }: { planId: string }) {
       className={`${buttonVariants({ variant: "outline" })} justify-self-start`}
     >
       <Download aria-hidden="true" />
-      Export notes (Markdown)
+      Download notes (Markdown)
     </a>
   );
 }

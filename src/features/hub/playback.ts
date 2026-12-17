@@ -8,6 +8,21 @@
 export const watchHref = (planId: string, videoId: string) =>
   `/plans/${encodeURIComponent(planId)}/watch/${encodeURIComponent(videoId)}`;
 
+/** The hub page for one video, starting at a moment (a note's timestamp). */
+export const watchAtHref = (planId: string, videoId: string, seconds: number) =>
+  `${watchHref(planId, videoId)}?t=${Math.max(0, Math.floor(seconds))}`;
+
+/**
+ * The start time asked for in the hub's address (`?t=156`), or null to use the saved
+ * position. Only whole seconds within the video are accepted.
+ */
+export function startFromQuery(t: string | string[] | undefined, durationSeconds: number): number | null {
+  if (typeof t !== "string" || !/^\d{1,6}$/.test(t)) return null;
+  const seconds = Number(t);
+  if (durationSeconds > 0 && seconds >= durationSeconds) return null;
+  return seconds;
+}
+
 export interface HubSection {
   id: string;
   name: string;

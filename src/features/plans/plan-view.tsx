@@ -1,10 +1,4 @@
-import { ExportNotesLink } from "@/features/notes/export-link";
-import {
-  FINISHED_NOTES_TEXT,
-  PAUSED_NOTES_TEXT,
-  ReadOnlyNotes,
-  type ReadableNote,
-} from "@/features/notes/read-only-notes";
+import { NotesSection } from "@/features/notes/notes-section";
 import type { PlanDetail } from "@/server/db/plans";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
@@ -30,27 +24,24 @@ import type { PlanStatus } from "./status";
 /**
  * A plan's page. What it shows depends on the plan's status (see planAccess): an overview
  * for active and paused plans, a read-only summary for finished ones.
- * `otherActivePlan` is the student's active plan if it is not this one. `notes` are the
- * plan's notes, read-only; they are loaded for paused and finished plans (active plans
- * edit notes in the hub).
+ * `otherActivePlan` is the student's active plan if it is not this one. Notes are on their
+ * own page (/plans/[id]/notes), linked from every status.
  */
 export function PlanView({
   detail,
   today,
   timeZone,
   otherActivePlan,
-  notes = [],
 }: {
   detail: PlanDetail;
   today: string;
   timeZone: string;
   otherActivePlan: ActivePlanRef | null;
-  notes?: ReadableNote[];
 }) {
   const status = detail.plan.status as PlanStatus;
   const access = planAccess(status);
   return access.view === "summary" ? (
-    <PlanSummary detail={detail} timeZone={timeZone} notes={notes} />
+    <PlanSummary detail={detail} timeZone={timeZone} />
   ) : (
     <PlanActionsProvider planId={detail.plan.id}>
       <PlanOverview
@@ -58,7 +49,6 @@ export function PlanView({
         access={access}
         ctx={scheduleContext(status, detail.changes, today)}
         otherActivePlan={otherActivePlan}
-        notes={notes}
       />
     </PlanActionsProvider>
   );
@@ -69,13 +59,11 @@ function PlanOverview({
   access,
   ctx,
   otherActivePlan,
-  notes,
 }: {
   detail: PlanDetail;
   access: PlanAccess;
   ctx: ScheduleContext;
   otherActivePlan: ActivePlanRef | null;
-  notes: ReadableNote[];
 }) {
   const { plan, sections, completedVideoIds: done } = detail;
   const goals = toDayGoals(detail);
@@ -153,18 +141,8 @@ function PlanOverview({
         </section>
       )}
 
-      {/* Active plans write notes in the hub; a paused plan's notes are shown read-only here. Both can be exported. */}
-      {access.hub ? (
-        <section aria-labelledby="notes-heading" className="grid gap-2">
-          <h2 id="notes-heading" className="text-lg font-semibold">
-            Notes
-          </h2>
-          <p>Your notes are next to each video in the learning hub.</p>
-          <ExportNotesLink planId={plan.id} />
-        </section>
-      ) : (
-        <ReadOnlyNotes planId={plan.id} sections={sections} notes={notes} explanation={PAUSED_NOTES_TEXT} />
-      )}
+      {/* Notes have their own page; it and the download work in every status. */}
+      <NotesSection planId={plan.id} count={detail.videosWithNotes.size} editable={access.hub} />
     </div>
   );
 }
@@ -230,7 +208,7 @@ function TodaysGoal({
 }
 
 /** A finished plan: read-only, no hub and no actions. */
-function PlanSummary({ detail, timeZone, notes }: { detail: PlanDetail; timeZone: string; notes: ReadableNote[] }) {
+function PlanSummary({ detail, timeZone }: { detail: PlanDetail; timeZone: string }) {
   const { plan, sections, completedVideoIds: done } = detail;
   const goals = toDayGoals(detail);
   const dates = planDates(plan.start_date, plan.duration_days, goals);
@@ -278,7 +256,7 @@ function PlanSummary({ detail, timeZone, notes }: { detail: PlanDetail; timeZone
         <p className="text-muted-foreground">Quiz results will appear here once quizzes are available.</p>
       </section>
 
-      <ReadOnlyNotes planId={plan.id} sections={sections} notes={notes} explanation={FINISHED_NOTES_TEXT} />
+      <NotesSection planId={plan.id} count={notesCount} editable={false} />
 
       <section aria-labelledby="sections-heading" className="grid gap-3">
         <h2 id="sections-heading" className="text-lg font-semibold">

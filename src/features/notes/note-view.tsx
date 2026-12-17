@@ -1,32 +1,31 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { formatNoteTimestamp, type NoteBlock, type NoteDoc, type NoteInline, type NoteListItem } from "./content";
 
 /**
- * A note, read-only, rendered from its validated JSON (never as raw HTML). Timestamps link
- * to that moment of the video on YouTube, since paused and finished plans have no player.
+ * A note, read-only, rendered from its validated JSON (never as raw HTML). With
+ * `timestampHref`, timestamps link there (into the hub, on active plans); without it they
+ * are plain text.
  */
-export function NoteView({ doc, youtubeId }: { doc: NoteDoc; youtubeId: string }) {
-  return <div className="note-content">{doc.content.map((block, i) => renderBlock(block, i, youtubeId))}</div>;
+export function NoteView({ doc, timestampHref }: { doc: NoteDoc; timestampHref?: TimestampHref }) {
+  return <div className="note-content">{doc.content.map((block, i) => renderBlock(block, i, timestampHref))}</div>;
 }
 
-const watchAt = (youtubeId: string, seconds: number) =>
-  `https://www.youtube.com/watch?v=${encodeURIComponent(youtubeId)}&t=${seconds}s`;
+export type TimestampHref = (seconds: number) => string;
 
-function renderInline(node: NoteInline, key: number, youtubeId: string): ReactNode {
+function renderInline(node: NoteInline, key: number, href: TimestampHref | undefined): ReactNode {
   if (node.type === "hardBreak") return <br key={key} />;
   if (node.type === "timestamp") {
     const label = formatNoteTimestamp(node.attrs.seconds);
-    return (
-      <a
-        key={key}
-        href={watchAt(youtubeId, node.attrs.seconds)}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="note-timestamp"
-      >
+    return href ? (
+      <Link key={key} href={href(node.attrs.seconds)} className="note-timestamp">
         {label}
-        <span className="sr-only"> (opens the video at this moment on YouTube in a new tab)</span>
-      </a>
+        <span className="sr-only"> (play the video from here)</span>
+      </Link>
+    ) : (
+      <span key={key} className="font-mono text-sm">
+        {label}
+      </span>
     );
   }
   let out: ReactNode = node.text;
@@ -38,22 +37,22 @@ function renderInline(node: NoteInline, key: number, youtubeId: string): ReactNo
   return <span key={key}>{out}</span>;
 }
 
-const inlines = (content: NoteInline[] | undefined, youtubeId: string) =>
-  (content ?? []).map((node, i) => renderInline(node, i, youtubeId));
+const inlines = (content: NoteInline[] | undefined, href?: TimestampHref) =>
+  (content ?? []).map((node, i) => renderInline(node, i, href));
 
-const items = (content: NoteListItem[], youtubeId: string) =>
-  content.map((item, i) => <li key={i}>{item.content.map((block, j) => renderBlock(block, j, youtubeId))}</li>);
+const items = (content: NoteListItem[], href?: TimestampHref) =>
+  content.map((item, i) => <li key={i}>{item.content.map((block, j) => renderBlock(block, j, href))}</li>);
 
-function renderBlock(block: NoteBlock, key: number, youtubeId: string): ReactNode {
+function renderBlock(block: NoteBlock, key: number, href?: TimestampHref): ReactNode {
   switch (block.type) {
     case "paragraph":
-      return <p key={key}>{inlines(block.content, youtubeId)}</p>;
+      return <p key={key}>{inlines(block.content, href)}</p>;
     case "heading":
       // Inside the plan page, note headings sit under the video's heading (h3).
       return block.attrs.level === 2 ? (
-        <h4 key={key}>{inlines(block.content, youtubeId)}</h4>
+        <h4 key={key}>{inlines(block.content, href)}</h4>
       ) : (
-        <h5 key={key}>{inlines(block.content, youtubeId)}</h5>
+        <h5 key={key}>{inlines(block.content, href)}</h5>
       );
     case "codeBlock":
       return (
@@ -62,11 +61,11 @@ function renderBlock(block: NoteBlock, key: number, youtubeId: string): ReactNod
         </pre>
       );
     case "bulletList":
-      return <ul key={key}>{items(block.content, youtubeId)}</ul>;
+      return <ul key={key}>{items(block.content, href)}</ul>;
     case "orderedList":
       return (
         <ol key={key} start={block.attrs?.start}>
-          {items(block.content, youtubeId)}
+          {items(block.content, href)}
         </ol>
       );
   }

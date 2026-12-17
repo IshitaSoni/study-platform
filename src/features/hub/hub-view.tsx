@@ -26,7 +26,21 @@ export function hubSections(detail: PlanDetail): HubSection[] {
  * (below the notes on narrow ones). Render inside HubProvider. The caller has checked the plan is active and the video
  * is in it.
  */
-export function HubView({ detail, videoId, note }: { detail: PlanDetail; videoId: string; note: NoteDoc | null }) {
+/**
+ * `startAt` is a moment asked for in the address (a note's timestamp, `?t=`); without it
+ * the video resumes where the student stopped.
+ */
+export function HubView({
+  detail,
+  videoId,
+  note,
+  startAt = null,
+}: {
+  detail: PlanDetail;
+  videoId: string;
+  note: NoteDoc | null;
+  startAt?: number | null;
+}) {
   const { plan, completedVideoIds: done } = detail;
   const sections = hubSections(detail);
   const order = studyOrder(sections);
@@ -69,17 +83,20 @@ export function HubView({ detail, videoId, note }: { detail: PlanDetail; videoId
               videoId={video.id}
               youtubeId={video.youtube_video_id}
               title={video.title}
-              startSeconds={resumeAt(detail.positions.get(video.id) ?? 0, video.duration_seconds)}
+              startSeconds={startAt ?? resumeAt(detail.positions.get(video.id) ?? 0, video.duration_seconds)}
               initiallyDone={done.has(video.id)}
               nextUnfinished={link(nextUnfinished(order, video.id, done))}
             />
 
             {/* YouTube's rules: every video links back to its YouTube page. */}
-            <p className="text-sm">
+            <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
               <a href={youtubeUrl(video.youtube_video_id)} target="_blank" rel="noopener noreferrer" className={linkClass}>
                 Watch on YouTube
                 <span className="sr-only"> (opens in a new tab)</span>
               </a>
+              <Link href={`/plans/${plan.id}/notes`} className={linkClass}>
+                All notes in this plan
+              </Link>
             </p>
 
             <nav aria-label="Previous and next video" className="flex flex-wrap justify-between gap-3">

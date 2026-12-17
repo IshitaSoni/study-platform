@@ -1,4 +1,5 @@
-import { formatNoteTimestamp, isEmptyNote, type NoteBlock, type NoteDoc, type NoteInline } from "./content";
+import { formatNoteTimestamp, type NoteBlock, type NoteDoc, type NoteInline } from "./content";
+import type { NoteGroup } from "./grouping";
 
 /**
  * Notes as Markdown, for export. Pure. Timestamps become links to that moment of the video
@@ -72,44 +73,44 @@ export function noteToMarkdown(doc: NoteDoc, youtubeId: string): string {
     .join("\n\n");
 }
 
-export interface ExportSection {
-  name: string;
-  videos: { title: string; youtubeId: string; note: NoteDoc | null }[];
-}
+/** The video's YouTube page, optionally at a moment: https://www.youtube.com/watch?v=ID&t=156s */
+export const youtubeWatchUrl = (youtubeId: string, seconds?: number) =>
+  seconds === undefined ? `https://www.youtube.com/watch?v=${encodeURIComponent(youtubeId)}` : watchAt(youtubeId, seconds);
 
-/** All of a plan's notes, in course order. Videos without notes are left out. */
-export function planNotesMarkdown(input: { subject: string; exportedOn: string; sections: ExportSection[] }): string {
-  const out = [`# ${escapeMarkdown(input.subject)}: notes`, "", `Exported on ${input.exportedOn}.`];
-  let any = false;
-  for (const section of input.sections) {
-    const withNotes = section.videos.filter((v) => v.note && !isEmptyNote(v.note));
-    if (withNotes.length === 0) continue;
-    any = true;
-    out.push("", `## ${escapeMarkdown(section.name)}`);
-    for (const video of withNotes) {
+/**
+ * All of a plan's notes as one Markdown file: the plan title, then each section, video and
+ * note, in plan order (see groupPlanNotes, which already leaves out videos without notes).
+ */
+export function planNotesMarkdown(input: { title: string; exportedOn: string; groups: NoteGroup[] }): string {
+  const out = [`# ${escapeMarkdown(input.title)}: notes`, "", `Exported on ${input.exportedOn}.`];
+  for (const group of input.groups) {
+    out.push("", `## ${escapeMarkdown(group.name)}`);
+    for (const note of group.notes) {
       out.push(
         "",
-        `### ${escapeMarkdown(video.title)}`,
+        `### ${escapeMarkdown(note.title)}`,
         "",
-        `[Watch on YouTube](${watchAt(video.youtubeId, 0).replace(/&t=0s$/, "")})`,
+        `[Watch on YouTube](${youtubeWatchUrl(note.youtubeId)})`,
         "",
-        noteToMarkdown(video.note!, video.youtubeId),
+        noteToMarkdown(note.doc, note.youtubeId),
       );
     }
   }
-  if (!any) out.push("", "No notes in this plan yet.");
+  if (input.groups.length === 0) out.push("", "No notes in this plan yet.");
   return `${out.join("\n")}\n`;
 }
 
-/** A safe file name for the export: letters, digits and dashes only. */
-export function exportFileName(subject: string): string {
-  const slug = subject
+/**
+ * The export's file name, from the plan title: only letters, digits, spaces, dots,
+ * underscores and hyphens (accents are dropped, other characters removed), at most 80
+ * characters, never starting or ending with a dot or space. "notes.md" if nothing is left.
+ */
+export function exportFileName(title: string): string {
+  const name = title
     .normalize("NFKD")
-    .replace(/[^\w\s-]/g, "")
-    .trim()
-    .toLowerCase()
-    .replace(/[\s_-]+/g, "-")
-    .slice(0, 60)
-    .replace(/^-+|-+$/g, "");
-  return slug ? `notes-${slug}.md` : "notes.md";
+    .replace(/[^A-Za-z0-9 ._-]/g, "")
+    .replace(/\s+/g, " ")
+    .slice(0, 80)
+    .replace(/^[ .]+|[ .]+$/g, "");
+  return name ? `${name} notes.md` : "notes.md";
 }

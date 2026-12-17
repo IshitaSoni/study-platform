@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { NoteDoc } from "./content";
-import { escapeMarkdown, exportFileName, noteToMarkdown, planNotesMarkdown } from "./markdown";
+import { groupPlanNotes } from "./grouping";
+import { escapeMarkdown, exportFileName, noteToMarkdown, planNotesMarkdown, youtubeWatchUrl } from "./markdown";
 
 const t = (text: string, ...marks: ("bold" | "italic" | "code")[]) =>
   ({ type: "text", text, ...(marks.length > 0 && { marks: marks.map((type) => ({ type })) }) }) as const;
@@ -53,23 +54,55 @@ describe("noteToMarkdown", () => {
   });
 });
 
+describe("noteToMarkdown, one node at a time", () => {
+  const cases: [string, NoteDoc, string][] = [
+    ["paragraph", doc(p(t("plain"))), "plain"],
+    ["heading level 2", doc({ type: "heading", attrs: { level: 2 }, content: [t("H")] }), "#### H"],
+    ["heading level 3", doc({ type: "heading", attrs: { level: 3 }, content: [t("H")] }), "##### H"],
+    ["bold", doc(p(t("b", "bold"))), "**b**"],
+    ["italic", doc(p(t("i", "italic"))), "*i*"],
+    ["inline code", doc(p(t("x()", "code"))), "`x()`"],
+    ["hard break", doc(p(t("a"), { type: "hardBreak" }, t("b"))), "a  \nb"],
+    ["timestamp", doc(p({ type: "timestamp", attrs: { seconds: 156 } })), "[02:36](https://www.youtube.com/watch?v=ID&t=156s)"],
+    ["timestamp over an hour", doc(p({ type: "timestamp", attrs: { seconds: 3725 } })), "[1:02:05](https://www.youtube.com/watch?v=ID&t=3725s)"],
+    [
+      "bullet list",
+      doc({ type: "bulletList", content: [{ type: "listItem", content: [p(t("a"))] }, { type: "listItem", content: [p(t("b"))] }] }),
+      "- a\n- b",
+    ],
+    ["numbered list", doc({ type: "orderedList", attrs: { start: 1, type: null }, content: [{ type: "listItem", content: [p(t("a"))] }] }), "1. a"],
+    ["code block", doc({ type: "codeBlock", attrs: { language: null }, content: [t("let x = 1;\nx++")] }), "```\nlet x = 1;\nx++\n```"],
+    ["empty code block", doc({ type: "codeBlock" }), "```\n\n```"],
+  ];
+  it.each(cases)("%s", (_, note, expected) => {
+    expect(noteToMarkdown(note, "ID")).toBe(expected);
+  });
+
+  it("does not escape text inside code, which Markdown shows as written", () => {
+    expect(noteToMarkdown(doc({ type: "codeBlock", content: [t("<b>*x*</b> [a](b)")] }), "ID")).toBe("```\n<b>*x*</b> [a](b)\n```");
+  });
+
+  it("escapes a YouTube id in links", () => {
+    expect(youtubeWatchUrl("a&b c")).toBe("https://www.youtube.com/watch?v=a%26b%20c");
+    expect(youtubeWatchUrl("ID", 156)).toBe("https://www.youtube.com/watch?v=ID&t=156s");
+  });
+});
+
 describe("planNotesMarkdown", () => {
-  it("lists notes by section and video, leaving out videos without notes", () => {
-    const md = planNotesMarkdown({
-      subject: "Machine Learning",
-      exportedOn: "17 December 2026",
-      sections: [
-        {
-          name: "Basics",
-          videos: [
-            { title: "Intro", youtubeId: "v1", note: doc(p(t("hello"))) },
-            { title: "Empty", youtubeId: "v2", note: doc(p()) },
-            { title: "None", youtubeId: "v3", note: null },
-          ],
-        },
-        { name: "Later", videos: [{ title: "Skip", youtubeId: "v4", note: null }] },
-      ],
-    });
+  const video = (id: string, title = `Video ${id}`) => ({ id, title, youtube_video_id: `yt${id}` });
+  const sections = [
+    { id: "s1", name: "Basics", videos: [video("1", "Intro"), video("2", "Empty"), video("3", "None")] },
+    { id: "s2", name: "Later", videos: [video("4", "Skip")] },
+    { id: "s3", name: "End [final]", videos: [video("5", "Wrap *up*")] },
+  ];
+
+  it("writes the plan title, then sections, videos and notes in plan order, without videos that have no note", () => {
+    const groups = groupPlanNotes(sections, [
+      { video_id: "5", content: doc(p(t("bye"), { type: "timestamp", attrs: { seconds: 156 } })), updated_at: "2026-12-17T00:00:00Z" },
+      { video_id: "2", content: doc(p()), updated_at: "2026-12-17T00:00:00Z" },
+      { video_id: "1", content: doc(p(t("hello"))), updated_at: "2026-12-17T00:00:00Z" },
+    ]);
+    const md = planNotesMarkdown({ title: "Machine Learning", exportedOn: "17 December 2026", groups });
     expect(md).toBe(
       [
         "# Machine Learning: notes",
@@ -80,24 +113,48 @@ describe("planNotesMarkdown", () => {
         "",
         "### Intro",
         "",
-        "[Watch on YouTube](https://www.youtube.com/watch?v=v1)",
+        "[Watch on YouTube](https://www.youtube.com/watch?v=yt1)",
         "",
         "hello",
+        "",
+        "## End \\[final\\]",
+        "",
+        "### Wrap \\*up\\*",
+        "",
+        "[Watch on YouTube](https://www.youtube.com/watch?v=yt5)",
+        "",
+        "bye[02:36](https://www.youtube.com/watch?v=yt5&t=156s)",
         "",
       ].join("\n"),
     );
   });
 
+  it("escapes the plan title", () => {
+    expect(planNotesMarkdown({ title: "<script>x</script>", exportedOn: "1 May 2027", groups: [] })).toContain(
+      "# \\<script\\>x\\</script\\>: notes",
+    );
+  });
+
   it("says when there are no notes", () => {
-    expect(planNotesMarkdown({ subject: "S", exportedOn: "1 May 2027", sections: [] })).toContain("No notes in this plan yet.");
+    expect(planNotesMarkdown({ title: "S", exportedOn: "1 May 2027", groups: [] })).toContain("No notes in this plan yet.");
   });
 });
 
 describe("exportFileName", () => {
-  it("makes a safe file name", () => {
-    expect(exportFileName("Machine Learning: Part 1!")).toBe("notes-machine-learning-part-1.md");
-    expect(exportFileName("Café / résumé")).toBe("notes-cafe-resume.md");
-    expect(exportFileName("../../etc")).toBe("notes-etc.md");
+  it("keeps only letters, digits, spaces, dots, underscores and hyphens", () => {
+    expect(exportFileName("Machine Learning: Part 1!")).toBe("Machine Learning Part 1 notes.md");
+    expect(exportFileName("Node.js_basics - v2")).toBe("Node.js_basics - v2 notes.md");
+    expect(exportFileName('a"b;c\r\nContent-Type: x')).toBe("abcContent-Type x notes.md");
+  });
+
+  it("drops accents and removes other scripts", () => {
+    expect(exportFileName("Café / résumé")).toBe("Cafe resume notes.md");
     expect(exportFileName("日本語")).toBe("notes.md");
+  });
+
+  it("cannot climb folders or hide the file, and is not too long", () => {
+    expect(exportFileName("../../etc")).toBe("etc notes.md");
+    expect(exportFileName("   ...   ")).toBe("notes.md");
+    expect(exportFileName("x".repeat(200))).toBe(`${"x".repeat(80)} notes.md`);
   });
 });
