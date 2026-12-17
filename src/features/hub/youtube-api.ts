@@ -8,6 +8,7 @@ export const PlayerState = { ENDED: 0, PLAYING: 1, PAUSED: 2 } as const;
 
 export interface YTPlayer {
   getCurrentTime(): number;
+  seekTo(seconds: number, allowSeekAhead: boolean): void;
   getIframe(): HTMLIFrameElement;
   destroy(): void;
 }

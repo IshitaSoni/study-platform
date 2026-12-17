@@ -4,11 +4,14 @@ import { Suspense } from "react";
 import { z } from "zod";
 import { HeaderLink, SiteHeader } from "@/components/site-header";
 import { brand } from "@/config/brand";
+import { HubProvider } from "@/features/hub/hub-context";
 import { HubView, hubSections } from "@/features/hub/hub-view";
 import { hubEntry, studyOrder } from "@/features/hub/playback";
+import { readNote } from "@/features/notes/content";
 import { hubRedirect } from "@/features/plans/access";
 import type { PlanStatus } from "@/features/plans/status";
 import { getVerifiedUser } from "@/server/db/auth";
+import { getNote } from "@/server/db/notes";
 import { getPlanDetail } from "@/server/db/plans";
 
 export const metadata: Metadata = { title: `Learning hub · ${brand.name}` };
@@ -33,7 +36,12 @@ async function Hub({ params }: { params: Params }) {
   );
   if (entry.kind === "redirect") redirect(entry.to);
   if (entry.kind === "not_found") notFound();
-  return <HubView detail={detail} videoId={videoId} />;
+  const note = await getNote(user.id, detail.plan.id, videoId);
+  return (
+    <HubProvider>
+      <HubView detail={detail} videoId={videoId} note={note ? readNote(note.content) : null} />
+    </HubProvider>
+  );
 }
 
 export default function HubPage({ params }: { params: Params }) {

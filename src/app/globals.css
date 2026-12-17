@@ -130,3 +130,60 @@
     @apply font-sans;
   }
 }
+/* Notes: the editor in the hub and read-only notes on the plan page share these styles. */
+.note-content {
+  overflow-wrap: anywhere;
+}
+.note-content > * + *,
+.note-content li > * + * {
+  margin-top: 0.5rem;
+}
+.note-content h2,
+.note-content h4 {
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+.note-content h3,
+.note-content h5 {
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+.note-content ul {
+  list-style: disc;
+  padding-left: 1.5rem;
+}
+.note-content ol {
+  list-style: decimal;
+  padding-left: 1.5rem;
+}
+.note-content code {
+  border-radius: 0.25rem;
+  background: var(--muted);
+  padding: 0.1rem 0.3rem;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.9em;
+}
+.note-content pre {
+  overflow-x: auto;
+  border-radius: 0.5rem;
+  background: var(--muted);
+  padding: 0.75rem 1rem;
+}
+.note-content pre code {
+  background: none;
+  padding: 0;
+}
+.note-content .note-timestamp {
+  border-radius: 0.25rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+.note-content .note-timestamp:focus-visible {
+  outline: 3px solid var(--ring);
+}
+.note-content .ProseMirror-selectednode {
+  outline: 2px solid var(--ring);
+}

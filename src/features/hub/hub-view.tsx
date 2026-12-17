@@ -5,7 +5,10 @@ import { formatDuration } from "@/features/plans/format";
 import { planProgress } from "@/features/plans/overview";
 import { ProgressBlock } from "@/features/plans/plan-header";
 import type { PlanDetail } from "@/server/db/plans";
+import { NotesPanel } from "@/features/notes/notes-panel";
+import type { NoteDoc } from "@/features/notes/content";
 import { HubPlayer, type HubLink } from "./hub-player";
+import { SplitDivider } from "./split-divider";
 import { neighbours, nextUnfinished, resumeAt, sidebar, studyOrder, watchHref, type HubSection } from "./playback";
 
 const linkClass = "rounded underline underline-offset-4 outline-none hover:decoration-2 focus-visible:ring-3 focus-visible:ring-ring/50";
@@ -19,11 +22,11 @@ export function hubSections(detail: PlanDetail): HubSection[] {
 
 /**
  * The learning hub for one video of an active plan: the YouTube player, Previous and Next,
- * a notes area (step 5) below, and the course sidebar beside the video on wide screens
- * (below the notes on narrow ones). The caller has checked the plan is active and the video
+ * a draggable divider and the notes editor below, and the course sidebar beside the video on wide screens
+ * (below the notes on narrow ones). Render inside HubProvider. The caller has checked the plan is active and the video
  * is in it.
  */
-export function HubView({ detail, videoId }: { detail: PlanDetail; videoId: string }) {
+export function HubView({ detail, videoId, note }: { detail: PlanDetail; videoId: string; note: NoteDoc | null }) {
   const { plan, completedVideoIds: done } = detail;
   const sections = hubSections(detail);
   const order = studyOrder(sections);
@@ -49,7 +52,7 @@ export function HubView({ detail, videoId }: { detail: PlanDetail; videoId: stri
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
-        <div className="grid min-w-0 gap-6">
+        <div className="grid min-w-0 gap-2">
           <section aria-labelledby="video-heading" className="grid gap-3">
             <div className="grid gap-1">
               <p className="text-sm text-muted-foreground">
@@ -97,12 +100,9 @@ export function HubView({ detail, videoId }: { detail: PlanDetail; videoId: stri
             </nav>
           </section>
 
-          <section aria-labelledby="notes-heading" className="grid gap-2 rounded-xl border-2 border-dashed p-4">
-            <h2 id="notes-heading" className="text-lg font-semibold">
-              Notes
-            </h2>
-            <p>Notes coming soon.</p>
-          </section>
+          <SplitDivider />
+
+          <NotesPanel key={video.id} planId={plan.id} videoId={video.id} initialContent={note} />
         </div>
 
         <CourseSidebar planId={plan.id} sections={sections} videos={videos} done={done} currentId={video.id} />
