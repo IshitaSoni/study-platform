@@ -13,6 +13,7 @@
 
 - Learning hub `/plans/[id]/watch/[videoId]` (active plans only): YouTube IFrame player, course sidebar, Previous and Next, Mark as complete (also when a video ends), resume from the saved position, "Next video" offer without autoplay, notes placeholder. Database rules in migration `20261215090000_progress_rules.sql` (applied).
 - Notes in the hub: Tiptap editor below the video with autosave, timestamps, basic formatting and a draggable divider; read-only notes on paused and finished plans; Markdown export from the plan page in every status. Database rules in migration `20261217090000_notes_rules.sql` (applied).
+
 ## Before deployment (do not skip)
 
 - **The in-memory daily caps are for development only.** `MemoryUsageLimiter` (`src/server/ai/usage.ts`) resets whenever the server restarts and counts separately on every server instance, so on a serverless host a student can get far more than the cap. Do not rely on it in production. Add an Upstash Redis implementation of `UsageLimiter` and select it in `getUsageLimiter()`.
