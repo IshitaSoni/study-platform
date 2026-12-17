@@ -13,6 +13,14 @@ export async function listPlans(userId: string) {
   return data;
 }
 
+/** Whether a student has any plan, of any status (read with their own session). */
+export async function hasAnyPlan(userId: string) {
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("plans").select("id").eq("user_id", userId).limit(1);
+  if (error) throw new Error("Could not check your plans.");
+  return data.length > 0;
+}
+
 /** A student's saved plans (active and paused), oldest first (read with their own session). */
 export async function listSavedPlans(userId: string) {
   const supabase = await createClient();

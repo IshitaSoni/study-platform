@@ -2,12 +2,17 @@ import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
 import { brand } from "@/config/brand";
 
-export function SiteHeader({ children }: { children?: React.ReactNode }) {
+/**
+ * The logo links to the dashboard (signed-in pages). Pages for signed-out visitors (the
+ * landing page and sign-in) pass homeHref="/", since the dashboard would only send them
+ * to sign-in.
+ */
+export function SiteHeader({ children, homeHref = "/dashboard" }: { children?: React.ReactNode; homeHref?: string }) {
   return (
     <header className="border-b">
       <div className="mx-auto flex max-w-3xl items-center justify-between gap-4 px-4 py-3">
         <Link
-          href="/"
+          href={homeHref}
           className="rounded text-lg font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         >
           {brand.name}
