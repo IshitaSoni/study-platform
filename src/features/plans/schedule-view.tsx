@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { watchHref } from "@/features/hub/playback";
 import type { PlanDetail } from "@/server/db/plans";
 import { LOCKED_SCHEDULE_TEXT } from "./access";
 import { ItemStateBadge } from "./badges";
@@ -9,7 +11,6 @@ export type PlanVideo = PlanDetail["sections"][number]["videos"][number];
 /** The plan's videos by id, as loaded for its page. */
 export type VideoMap = Map<string, PlanVideo>;
 
-const videoUrl = (youtubeId: string) => `https://www.youtube.com/watch?v=${encodeURIComponent(youtubeId)}`;
 
 /** Day goals of a loaded plan, in the shape the pure functions use. */
 export function toDayGoals(detail: PlanDetail): DayGoal[] {
@@ -26,13 +27,19 @@ export function toDayGoals(detail: PlanDetail): DayGoal[] {
   }));
 }
 
-/** One scheduled video: title linked to YouTube, its part or length, and its state. */
+/**
+ * One scheduled video: title linked to the hub (which links on to YouTube), its part or
+ * length, and its state. Only active plans list videos this way (planAccess.hubLinks).
+ */
 export function VideoLine({
+  href,
   item,
   video,
   state,
   date,
 }: {
+  /** The hub page for this video. */
+  href: string;
   item: ScheduledItem;
   video: PlanVideo;
   state: ItemState;
@@ -43,15 +50,12 @@ export function VideoLine({
   return (
     <li className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1 py-1">
       <span className="min-w-0 break-words">
-        <a
-          href={videoUrl(video.youtube_video_id)}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="rounded underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+        <Link
+          href={href}
+          className="rounded underline underline-offset-4 outline-none hover:decoration-2 focus-visible:ring-3 focus-visible:ring-ring/50"
         >
           {video.title}
-          <span className="sr-only"> (opens on YouTube in a new tab)</span>
-        </a>{" "}
+        </Link>{" "}
         <span className="text-sm text-muted-foreground">
           (
           {part
@@ -67,12 +71,14 @@ export function VideoLine({
 
 /** Every day of the plan, with each video's state, catch-up days and quiz days. */
 export function DayByDay({
+  planId,
   goals,
   videos,
   sectionNames,
   done,
   ctx,
 }: {
+  planId: string;
   goals: DayGoal[];
   videos: VideoMap;
   sectionNames: Map<string, string>;
@@ -104,6 +110,7 @@ export function DayByDay({
                   return (
                     <VideoLine
                       key={index}
+                      href={watchHref(planId, item.videoId)}
                       item={item}
                       video={video}
                       state={itemState(goal.date, done.has(item.videoId), ctx)}

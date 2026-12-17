@@ -8,7 +8,7 @@ import type { PlanDetail } from "@/server/db/plans";
 import { HubPlayer, type HubLink } from "./hub-player";
 import { neighbours, nextUnfinished, resumeAt, sidebar, studyOrder, watchHref, type HubSection } from "./playback";
 
-const linkClass = "rounded underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50";
+const linkClass = "rounded underline underline-offset-4 outline-none hover:decoration-2 focus-visible:ring-3 focus-visible:ring-ring/50";
 
 const youtubeUrl = (youtubeId: string) => `https://www.youtube.com/watch?v=${encodeURIComponent(youtubeId)}`;
 
@@ -58,12 +58,6 @@ export function HubView({ detail, videoId }: { detail: PlanDetail; videoId: stri
               <h1 id="video-heading" className="text-xl font-bold tracking-tight break-words sm:text-2xl">
                 {video.title}
               </h1>
-              <p className="text-sm">
-                <a href={youtubeUrl(video.youtube_video_id)} target="_blank" rel="noopener noreferrer" className={linkClass}>
-                  Watch on YouTube
-                  <span className="sr-only"> (opens in a new tab)</span>
-                </a>
-              </p>
             </div>
 
             <HubPlayer
@@ -76,6 +70,14 @@ export function HubView({ detail, videoId }: { detail: PlanDetail; videoId: stri
               initiallyDone={done.has(video.id)}
               nextUnfinished={link(nextUnfinished(order, video.id, done))}
             />
+
+            {/* YouTube's rules: every video links back to its YouTube page. */}
+            <p className="text-sm">
+              <a href={youtubeUrl(video.youtube_video_id)} target="_blank" rel="noopener noreferrer" className={linkClass}>
+                Watch on YouTube
+                <span className="sr-only"> (opens in a new tab)</span>
+              </a>
+            </p>
 
             <nav aria-label="Previous and next video" className="flex flex-wrap justify-between gap-3">
               {previous ? (

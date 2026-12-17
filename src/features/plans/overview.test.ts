@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  continueVideoId,
   itemSeconds,
   itemState,
   nextVideoId,
@@ -9,6 +10,7 @@ import {
   quizDays,
   scheduleContext,
   todayGoal,
+  todayText,
   type DayGoal,
   type ScheduleContext,
 } from "./overview";
@@ -212,5 +214,54 @@ describe("planSummary", () => {
     expect(planSummary(sections, new Set(), completedAt, "UTC").daysStudied).toBe(1);
     expect(planSummary(sections, new Set(), completedAt, "Asia/Kolkata").daysStudied).toBe(2);
     expect(planSummary(sections, new Set(), [], "UTC").daysStudied).toBe(0);
+  });
+});
+
+describe("continueVideoId", () => {
+  const order = ["a", "b", "c"];
+
+  it("opens the next video due, including an overdue one", () => {
+    expect(continueVideoId(goals, activeOn("2026-12-03"), new Set(["b"]), order)).toBe("a");
+    expect(continueVideoId(goals, activeOn("2026-12-02"), new Set(["a"]), order)).toBe("b");
+  });
+
+  it("falls back to the first unfinished video when none is scheduled", () => {
+    // Before the last resume, every unfinished day is "rescheduled", so nothing is due.
+    const ctx = scheduleContext("active", [active("2026-12-01"), paused("2026-12-02"), active("2026-12-20")], "2026-12-20");
+    expect(continueVideoId(goals, ctx, new Set(["a"]), order)).toBe("b");
+    expect(continueVideoId([], activeOn("2026-12-01"), new Set(), order)).toBe("a");
+  });
+
+  it("is null when every video is done", () => {
+    expect(continueVideoId(goals, activeOn("2026-12-03"), new Set(order), order)).toBeNull();
+  });
+});
+
+describe("todayText", () => {
+  const text = (today: string, done: string[] = []) =>
+    todayText(todayGoal(goals, activeOn(today), new Set(done), durations), activeOn(today), "2026-12-01");
+
+  it("gives today's videos and minutes left", () => {
+    expect(text("2026-12-03", ["a", "b"])).toEqual({ summary: "1 video left today, about 30 min.", catchUp: null });
+  });
+
+  it("says when today's videos are done", () => {
+    expect(text("2026-12-01", ["a"]).summary).toBe("Today's videos are done.");
+  });
+
+  it("adds a catch-up line for earlier videos not done", () => {
+    expect(text("2026-12-03")).toEqual({
+      summary: "1 video left today, about 30 min.",
+      catchUp: "Catch-up: 2 videos from earlier days, about 25 min.",
+    });
+  });
+
+  it("names a catch-up day", () => {
+    expect(text("2026-12-05", ["a", "b", "c"]).summary).toBe("Catch-up and revision day. No new videos today.");
+  });
+
+  it("before the start, gives the start date; after the last day, says nothing is scheduled", () => {
+    expect(text("2026-11-30").summary).toBe("Your plan starts on 1 December 2026.");
+    expect(text("2026-12-09", ["a", "b", "c"]).summary).toBe("No new videos are scheduled today.");
   });
 });
