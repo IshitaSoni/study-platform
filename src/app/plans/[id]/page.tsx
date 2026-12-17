@@ -5,9 +5,11 @@ import { z } from "zod";
 import { HeaderLink, SiteHeader } from "@/components/site-header";
 import { brand } from "@/config/brand";
 import { studentTimeZone } from "@/features/plans/local-today";
+import { readNote } from "@/features/notes/content";
 import { PlanView } from "@/features/plans/plan-view";
 import { getVerifiedUser } from "@/server/db/auth";
 import { toLocalDate } from "@/lib/dates";
+import { listNotes } from "@/server/db/notes";
 import { getPlanDetail, listOtherPlans } from "@/server/db/plans";
 
 export const metadata: Metadata = { title: `Plan · ${brand.name}` };
@@ -27,6 +29,14 @@ async function Plan({ params }: { params: Params }) {
     listOtherPlans(user.id, id),
   ]);
   if (!detail) notFound();
+  // Paused and finished plans show their notes read-only on this page; active plans edit them in the hub.
+  const notes =
+    detail.plan.status === "active"
+      ? []
+      : (await listNotes(user.id, detail.plan.id)).flatMap((n) => {
+          const doc = readNote(n.content);
+          return doc ? [{ videoId: n.video_id, doc }] : [];
+        });
   const otherActive = others.find((p) => p.status === "active");
   return (
     <PlanView
@@ -34,6 +44,7 @@ async function Plan({ params }: { params: Params }) {
       today={toLocalDate(new Date(), timeZone)}
       timeZone={timeZone}
       otherActivePlan={otherActive ? { id: otherActive.id, subject: otherActive.subject } : null}
+      notes={notes}
     />
   );
 }

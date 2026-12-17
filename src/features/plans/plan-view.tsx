@@ -1,3 +1,9 @@
+import {
+  FINISHED_NOTES_TEXT,
+  PAUSED_NOTES_TEXT,
+  ReadOnlyNotes,
+  type ReadableNote,
+} from "@/features/notes/read-only-notes";
 import type { PlanDetail } from "@/server/db/plans";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
@@ -23,23 +29,27 @@ import type { PlanStatus } from "./status";
 /**
  * A plan's page. What it shows depends on the plan's status (see planAccess): an overview
  * for active and paused plans, a read-only summary for finished ones.
- * `otherActivePlan` is the student's active plan if it is not this one.
+ * `otherActivePlan` is the student's active plan if it is not this one. `notes` are the
+ * plan's notes, read-only; they are loaded for paused and finished plans (active plans
+ * edit notes in the hub).
  */
 export function PlanView({
   detail,
   today,
   timeZone,
   otherActivePlan,
+  notes = [],
 }: {
   detail: PlanDetail;
   today: string;
   timeZone: string;
   otherActivePlan: ActivePlanRef | null;
+  notes?: ReadableNote[];
 }) {
   const status = detail.plan.status as PlanStatus;
   const access = planAccess(status);
   return access.view === "summary" ? (
-    <PlanSummary detail={detail} timeZone={timeZone} />
+    <PlanSummary detail={detail} timeZone={timeZone} notes={notes} />
   ) : (
     <PlanActionsProvider planId={detail.plan.id}>
       <PlanOverview
@@ -47,6 +57,7 @@ export function PlanView({
         access={access}
         ctx={scheduleContext(status, detail.changes, today)}
         otherActivePlan={otherActivePlan}
+        notes={notes}
       />
     </PlanActionsProvider>
   );
@@ -57,11 +68,13 @@ function PlanOverview({
   access,
   ctx,
   otherActivePlan,
+  notes,
 }: {
   detail: PlanDetail;
   access: PlanAccess;
   ctx: ScheduleContext;
   otherActivePlan: ActivePlanRef | null;
+  notes: ReadableNote[];
 }) {
   const { plan, sections, completedVideoIds: done } = detail;
   const goals = toDayGoals(detail);
@@ -138,6 +151,9 @@ function PlanOverview({
           )}
         </section>
       )}
+
+      {/* Active plans write notes in the hub; a paused plan's notes are shown read-only here. */}
+      {!access.hub && <ReadOnlyNotes sections={sections} notes={notes} explanation={PAUSED_NOTES_TEXT} />}
     </div>
   );
 }
@@ -203,7 +219,7 @@ function TodaysGoal({
 }
 
 /** A finished plan: read-only, no hub and no actions. */
-function PlanSummary({ detail, timeZone }: { detail: PlanDetail; timeZone: string }) {
+function PlanSummary({ detail, timeZone, notes }: { detail: PlanDetail; timeZone: string; notes: ReadableNote[] }) {
   const { plan, sections, completedVideoIds: done } = detail;
   const goals = toDayGoals(detail);
   const dates = planDates(plan.start_date, plan.duration_days, goals);
@@ -251,14 +267,7 @@ function PlanSummary({ detail, timeZone }: { detail: PlanDetail; timeZone: strin
         <p className="text-muted-foreground">Quiz results will appear here once quizzes are available.</p>
       </section>
 
-      <section aria-labelledby="notes-heading" className="grid gap-2">
-        <h2 id="notes-heading" className="text-lg font-semibold">
-          Notes
-        </h2>
-        <p className="text-muted-foreground">
-          Your notes stay available, and you will be able to export them, even though this plan is finished.
-        </p>
-      </section>
+      <ReadOnlyNotes sections={sections} notes={notes} explanation={FINISHED_NOTES_TEXT} />
 
       <section aria-labelledby="sections-heading" className="grid gap-3">
         <h2 id="sections-heading" className="text-lg font-semibold">
