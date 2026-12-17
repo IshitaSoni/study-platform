@@ -8,6 +8,7 @@ import {
   noteBytes,
   noteTimestamps,
   parseNote,
+  parseNoteJson,
   readNote,
   type NoteDoc,
 } from "./content";
@@ -60,12 +61,12 @@ describe("parseNote", () => {
     ["a string", "hello"],
     ["null", null],
   ])("refuses %s", (_, raw) => {
-    expect(parseNote(raw)).toEqual({ ok: false, reason: "invalid" });
+    expect(parseNote(raw)).toMatchObject({ ok: false, reason: "invalid" });
   });
 
   it("refuses a note over the size limit before checking it", () => {
     const big = doc(p(t("a".repeat(MAX_NOTE_BYTES))));
-    expect(parseNote(big)).toEqual({ ok: false, reason: "too_large" });
+    expect(parseNote(big)).toMatchObject({ ok: false, reason: "too_large" });
   });
 
   it("counts the limit in UTF-8 bytes", () => {
@@ -75,12 +76,77 @@ describe("parseNote", () => {
   it("refuses very deep nesting", () => {
     let node: unknown = p(t("x"));
     for (let i = 0; i < 30; i++) node = { type: "bulletList", content: [{ type: "listItem", content: [node] }] };
-    expect(parseNote(doc(node))).toEqual({ ok: false, reason: "invalid" });
+    expect(parseNote(doc(node))).toMatchObject({ ok: false, reason: "invalid" });
   });
 
-  it("drops attributes it does not know", () => {
-    const result = parseNote(doc({ type: "paragraph", attrs: { style: "color:red" }, content: [t("x")] }));
-    expect(result.ok && result.doc.content[0]).toEqual({ type: "paragraph", content: [t("x")] });
+  it.each([
+    ["an unknown attribute on a paragraph", doc({ type: "paragraph", attrs: { style: "color:red" }, content: [t("x")] })],
+    ["an extra heading attribute", doc({ type: "heading", attrs: { level: 2, id: "x" }, content: [t("x")] })],
+    ["a heading without a level", doc({ type: "heading", content: [t("x")] })],
+    ["a code block language", doc({ type: "codeBlock", attrs: { language: "js" }, content: [t("x")] })],
+    ["marks inside a code block", doc({ type: "codeBlock", content: [t("x", ["bold"])] })],
+    ["an unknown key on a text node", doc(p({ type: "text", text: "x", href: "https://evil.example" }))],
+    ["attributes on a mark", doc(p({ type: "text", text: "x", marks: [{ type: "bold", attrs: { href: "x" } }] }))],
+    ["an unknown key on the document", { type: "doc", content: [], script: "x" }],
+  ])("refuses %s", (_, raw) => {
+    expect(parseNote(raw)).toMatchObject({ ok: false, reason: "invalid" });
+  });
+
+  it.each([
+    ["an image", doc({ type: "image", attrs: { src: "https://evil.example/x.png" } })],
+    ["a raw HTML node", doc({ type: "html", content: "<script>alert(1)</script>" })],
+    ["an iframe", doc({ type: "iframe", attrs: { src: "https://evil.example" } })],
+    ["a blockquote", doc({ type: "blockquote", content: [p(t("x"))] })],
+  ])("refuses a disallowed node: %s", (_, raw) => {
+    expect(parseNote(raw)).toMatchObject({ ok: false, reason: "invalid" });
+  });
+
+  it.each([
+    ["an external link mark", { type: "link", attrs: { href: "https://evil.example" } }],
+    ["a javascript: link mark", { type: "link", attrs: { href: "javascript:alert(1)" } }],
+  ])("refuses %s", (_, mark) => {
+    expect(parseNote(doc(p({ type: "text", text: "click", marks: [mark] })))).toMatchObject({ ok: false, reason: "invalid" });
+  });
+
+  it.each([
+    ["an href on a timestamp", { type: "timestamp", attrs: { seconds: 5, href: "javascript:alert(1)" } }],
+    ["a timestamp with a text target", { type: "timestamp", attrs: { seconds: "javascript:alert(1)" } }],
+  ])("refuses %s", (_, node) => {
+    expect(parseNote(doc(p(node)))).toMatchObject({ ok: false, reason: "invalid" });
+  });
+});
+
+describe("parseNoteJson", () => {
+  it("parses a note sent as a JSON string", () => {
+    const result = parseNoteJson(JSON.stringify(rich));
+    expect(result.ok).toBe(true);
+  });
+
+  it("refuses anything but a string, broken JSON, and a string over the limit", () => {
+    expect(parseNoteJson(rich)).toMatchObject({ ok: false, reason: "invalid", where: "not a JSON string" });
+    expect(parseNoteJson("{not json")).toMatchObject({ ok: false, reason: "invalid", where: "not valid JSON" });
+    expect(parseNoteJson("x".repeat(MAX_NOTE_BYTES + 1))).toMatchObject({ ok: false, reason: "too_large" });
+  });
+});
+
+describe("issueLocation (for the server log)", () => {
+  it("names the node and attribute that failed, never the text", () => {
+    const secret = "my private note text";
+    const bad = doc(p(t(secret)), { type: "heading", attrs: { level: 7 }, content: [t(secret)] });
+    const result = parseNote(bad);
+    expect(result).toMatchObject({ ok: false, where: expect.stringMatching(/^doc > heading\.attrs\.level \(/) });
+    expect(JSON.stringify(result)).not.toContain(secret);
+  });
+
+  it("shows unknown node types and keys from the browser as ?", () => {
+    const result = parseNote(doc({ type: "secret-text-here", attrs: {} }));
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.where).toMatch(/^doc > \?/);
+      expect(result.where).not.toContain("secret-text-here");
+    }
+    const key = parseNote(doc({ type: "paragraph", "typed-by-student": 1 }));
+    expect(!key.ok && key.where).not.toContain("typed-by-student");
   });
 });
 

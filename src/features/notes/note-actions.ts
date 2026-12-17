@@ -4,7 +4,7 @@ import { z } from "zod";
 import { getVerifiedUser } from "@/server/db/auth";
 import { NoteRefusedError, noteWriteContext, upsertNote } from "@/server/db/notes";
 import { SIGNED_OUT_MESSAGE } from "../plans/messages";
-import { NOTE_TOO_LARGE_MESSAGE, parseNote } from "./content";
+import { NOTE_TOO_LARGE_MESSAGE, parseNoteJson } from "./content";
 
 // Nothing in this file may log emails, tokens or note content.
 
@@ -30,10 +30,13 @@ export async function saveNote(raw: unknown): Promise<SaveNoteResult> {
     if (!user) return { status: "error", reason: "signed_out", message: SIGNED_OUT_MESSAGE, retry: false };
 
     const ids = idsSchema.safeParse(raw);
+    // The note arrives as a JSON string (see parseNoteJson).
     const content = (raw as { content?: unknown } | null)?.content;
     if (!ids.success) return { status: "error", reason: "invalid", message: FAILED, retry: false };
-    const note = parseNote(content);
+    const note = parseNoteJson(content);
     if (!note.ok) {
+      // Node, mark and attribute names only (issueLocation); never note text.
+      if (note.reason === "invalid") console.warn("[notes] note refused:", note.where ?? "unknown");
       return note.reason === "too_large"
         ? { status: "error", reason: "too_large", message: NOTE_TOO_LARGE_MESSAGE, retry: false }
         : { status: "error", reason: "invalid", message: "This note contains formatting we cannot save.", retry: false };

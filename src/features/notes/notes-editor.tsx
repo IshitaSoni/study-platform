@@ -1,7 +1,6 @@
 "use client";
 
 import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react";
-import StarterKit from "@tiptap/starter-kit";
 import { Clock } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
@@ -18,7 +17,8 @@ import {
   type NoteDoc,
 } from "./content";
 import { saveNote } from "./note-actions";
-import { TimestampNode } from "./timestamp-node";
+import { noteExtensions } from "./extensions";
+import { TOOLBAR_COMMANDS, insertTimestamp, type ToolbarCommand } from "./toolbar-commands";
 
 /**
  * The notes for one video, below the player. Autosaves about 1.5 s after the last change.
@@ -73,7 +73,9 @@ export function NotesEditor({
     setState({ kind: "saving" });
     let result: Awaited<ReturnType<typeof saveNote>>;
     try {
-      result = await saveNote({ planId, videoId, content });
+      // Sent as a string: the editor's attribute objects have no prototype, and server
+      // actions replace such objects instead of sending them (see parseNoteJson).
+      result = await saveNote({ planId, videoId, content: json });
     } catch {
       result = {
         status: "error",
@@ -115,17 +117,7 @@ export function NotesEditor({
   const editor = useEditor({
     immediatelyRender: false,
     shouldRerenderOnTransaction: false,
-    extensions: [
-      StarterKit.configure({
-        heading: { levels: [2, 3] },
-        blockquote: false,
-        horizontalRule: false,
-        strike: false,
-        underline: false,
-        link: false,
-      }),
-      TimestampNode,
-    ],
+    extensions: noteExtensions(),
     content: initialContent ?? EMPTY_NOTE,
     editorProps: {
       attributes: {
@@ -177,11 +169,7 @@ export function NotesEditor({
       setHint("The video is not ready yet. Start it, then add a timestamp.");
       return;
     }
-    editor
-      .chain()
-      .focus()
-      .insertContent([{ type: "timestamp", attrs: { seconds: Math.floor(time) } }, { type: "text", text: " " }])
-      .run();
+    insertTimestamp(editor, time);
   };
 
   const error = state.kind === "retrying" || state.kind === "blocked";
@@ -230,55 +218,45 @@ export function NotesEditor({
   );
 }
 
+/** Visible text of each button; the accessible name is the command's label. */
+const BUTTON_TEXT: Record<ToolbarCommand["id"], ReactNode> = {
+  bold: <span className="font-bold">B</span>,
+  italic: <span className="italic">I</span>,
+  h2: "H2",
+  h3: "H3",
+  bulletList: "• List",
+  orderedList: "1. List",
+  code: <code>{"<>"}</code>,
+  codeBlock: <code>{"{ }"}</code>,
+};
+
 function Toolbar({ editor, onTimestamp }: { editor: Editor | null; onTimestamp: () => void }) {
   const active = useEditorState({
     editor,
     selector: ({ editor: e }) =>
       e
         ? {
-            bold: e.isActive("bold"),
-            italic: e.isActive("italic"),
-            h2: e.isActive("heading", { level: 2 }),
-            h3: e.isActive("heading", { level: 3 }),
-            bullet: e.isActive("bulletList"),
-            ordered: e.isActive("orderedList"),
-            code: e.isActive("code"),
-            codeBlock: e.isActive("codeBlock"),
+            pressed: Object.fromEntries(TOOLBAR_COMMANDS.map((c) => [c.id, c.isActive(e)])) as Record<string, boolean>,
             editable: e.isEditable,
           }
         : null,
   });
-  const run = (command: (e: Editor) => void) => () => {
-    if (editor) command(editor);
-  };
   const disabled = !editor || !active?.editable;
 
   return (
     <div role="toolbar" aria-label="Formatting" className="flex flex-wrap items-center gap-1 border-b p-2">
-      <ToolButton label="Bold" shortcut="Ctrl+B" pressed={active?.bold} disabled={disabled} onClick={run((e) => e.chain().focus().toggleBold().run())}>
-        <span className="font-bold">B</span>
-      </ToolButton>
-      <ToolButton label="Italic" shortcut="Ctrl+I" pressed={active?.italic} disabled={disabled} onClick={run((e) => e.chain().focus().toggleItalic().run())}>
-        <span className="italic">I</span>
-      </ToolButton>
-      <ToolButton label="Heading" pressed={active?.h2} disabled={disabled} onClick={run((e) => e.chain().focus().toggleHeading({ level: 2 }).run())}>
-        H2
-      </ToolButton>
-      <ToolButton label="Subheading" pressed={active?.h3} disabled={disabled} onClick={run((e) => e.chain().focus().toggleHeading({ level: 3 }).run())}>
-        H3
-      </ToolButton>
-      <ToolButton label="Bullet list" pressed={active?.bullet} disabled={disabled} onClick={run((e) => e.chain().focus().toggleBulletList().run())}>
-        • List
-      </ToolButton>
-      <ToolButton label="Numbered list" pressed={active?.ordered} disabled={disabled} onClick={run((e) => e.chain().focus().toggleOrderedList().run())}>
-        1. List
-      </ToolButton>
-      <ToolButton label="Code" pressed={active?.code} disabled={disabled} onClick={run((e) => e.chain().focus().toggleCode().run())}>
-        <code>{"<>"}</code>
-      </ToolButton>
-      <ToolButton label="Code block" pressed={active?.codeBlock} disabled={disabled} onClick={run((e) => e.chain().focus().toggleCodeBlock().run())}>
-        <code>{"{ }"}</code>
-      </ToolButton>
+      {TOOLBAR_COMMANDS.map((command) => (
+        <ToolButton
+          key={command.id}
+          label={command.label}
+          shortcut={command.shortcut}
+          pressed={active?.pressed[command.id]}
+          disabled={disabled}
+          onClick={() => editor && command.run(editor)}
+        >
+          {BUTTON_TEXT[command.id]}
+        </ToolButton>
+      ))}
       <span className="mx-1 h-6 w-px bg-border" aria-hidden="true" />
       <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={onTimestamp}>
         <Clock aria-hidden="true" />
