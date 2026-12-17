@@ -648,6 +648,42 @@ describe("notes rules (20261217090000)", () => {
     expect(await result(student, `update public.notes set video_id = '${outside}' where plan_id = '${plan}'`)).toBe("PL003");
   });
 
+  /** The note's owner, plan, video and content, to check a refused move changed nothing. */
+  const noteRow = async (plan: string) =>
+    (
+      await db.query<Record<string, unknown>>(
+        `select user_id, plan_id, video_id, content from public.notes where plan_id = '${plan}'`,
+      )
+    ).rows;
+
+  it("a note cannot be moved to another plan (PL003), and stays unchanged", async () => {
+    const student = await newStudent();
+    // The student's other plan is paused, since only one plan can be active.
+    const otherPlan = await planWith(student, "paused");
+    const { plan, video } = await planWithVideo(student);
+    expect(await result(student, save(student, plan, video))).toBe("ok");
+    const before = await noteRow(plan);
+
+    const move = `update public.notes set plan_id = '${otherPlan}' where plan_id = '${plan}'`;
+    expect(await result(student, move)).toBe("PL003");
+    expect(await noteRow(plan)).toEqual(before);
+    expect(await noteRow(otherPlan)).toEqual([]);
+  });
+
+  it("a note cannot be given to another student, and stays unchanged", async () => {
+    const owner = await newStudent();
+    const other = await newStudent();
+    const { plan, video } = await planWithVideo(owner);
+    expect(await result(owner, save(owner, plan, video))).toBe("ok");
+    const before = await noteRow(plan);
+
+    // The trigger refuses the move (PL003) before row-level security would (42501).
+    const move = `update public.notes set user_id = '${other}' where plan_id = '${plan}'`;
+    expect(["PL003", "42501"]).toContain(await result(owner, move));
+    expect(await noteRow(plan)).toEqual(before);
+    expect((await asStudent(other, "select * from public.notes")).rows).toEqual([]);
+  });
+
   it("deleting the plan still removes its notes", async () => {
     const student = await newStudent();
     const { plan, video } = await planWithVideo(student);
