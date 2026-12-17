@@ -1,3 +1,4 @@
+import { ExportNotesLink } from "@/features/notes/export-link";
 import {
   FINISHED_NOTES_TEXT,
   PAUSED_NOTES_TEXT,
@@ -152,8 +153,18 @@ function PlanOverview({
         </section>
       )}
 
-      {/* Active plans write notes in the hub; a paused plan's notes are shown read-only here. */}
-      {!access.hub && <ReadOnlyNotes sections={sections} notes={notes} explanation={PAUSED_NOTES_TEXT} />}
+      {/* Active plans write notes in the hub; a paused plan's notes are shown read-only here. Both can be exported. */}
+      {access.hub ? (
+        <section aria-labelledby="notes-heading" className="grid gap-2">
+          <h2 id="notes-heading" className="text-lg font-semibold">
+            Notes
+          </h2>
+          <p>Your notes are next to each video in the learning hub.</p>
+          <ExportNotesLink planId={plan.id} />
+        </section>
+      ) : (
+        <ReadOnlyNotes planId={plan.id} sections={sections} notes={notes} explanation={PAUSED_NOTES_TEXT} />
+      )}
     </div>
   );
 }
@@ -267,7 +278,7 @@ function PlanSummary({ detail, timeZone, notes }: { detail: PlanDetail; timeZone
         <p className="text-muted-foreground">Quiz results will appear here once quizzes are available.</p>
       </section>
 
-      <ReadOnlyNotes sections={sections} notes={notes} explanation={FINISHED_NOTES_TEXT} />
+      <ReadOnlyNotes planId={plan.id} sections={sections} notes={notes} explanation={FINISHED_NOTES_TEXT} />
 
       <section aria-labelledby="sections-heading" className="grid gap-3">
         <h2 id="sections-heading" className="text-lg font-semibold">

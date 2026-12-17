@@ -1,5 +1,6 @@
 import type { PlanDetail } from "@/server/db/plans";
 import { isEmptyNote, type NoteDoc } from "./content";
+import { ExportNotesLink } from "./export-link";
 import { NoteView } from "./note-view";
 
 export interface ReadableNote {
@@ -15,10 +16,12 @@ export const FINISHED_NOTES_TEXT = "This plan is finished, so your notes are rea
  * Writing happens only in the hub, on active plans.
  */
 export function ReadOnlyNotes({
+  planId,
   sections,
   notes,
   explanation,
 }: {
+  planId: string;
   sections: PlanDetail["sections"];
   notes: ReadableNote[];
   explanation: string;
@@ -33,6 +36,7 @@ export function ReadOnlyNotes({
         Notes
       </h2>
       <p>{explanation}</p>
+      <ExportNotesLink planId={planId} />
       {videos.length === 0 ? (
         <p className="text-muted-foreground">You did not write any notes in this plan.</p>
       ) : (
