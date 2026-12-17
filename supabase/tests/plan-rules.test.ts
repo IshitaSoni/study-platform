@@ -563,3 +563,167 @@ describe("progress rules (20261215090000)", () => {
     expect(await result(student, move)).not.toBe("ok");
   });
 });
+
+describe("notes rules (20261217090000)", () => {
+  async function planWithVideo(student: string) {
+    const plan = await planWith(student, "active");
+    const section = uuid("dddddddd");
+    const video = uuid("eeeeeeee");
+    const outside = uuid("eeeeeeee");
+    await db.exec(`
+      insert into public.videos (id, playlist_id, youtube_video_id, title, duration_seconds, position)
+        values ('${video}', '${PLAYLIST}', 'n${counter}a', 'V', 600, ${counter * 2}),
+               ('${outside}', '${PLAYLIST}', 'n${counter}b', 'W', 600, ${counter * 2 + 1});
+      insert into public.sections (id, plan_id, name, position) values ('${section}', '${plan}', 'S1', 0);
+      insert into public.section_videos (section_id, video_id, position) values ('${section}', '${video}', 0);
+    `);
+    return { plan, video, outside };
+  }
+
+  const NOTE = `'{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"hi"}]}]}'::jsonb`;
+  const save = (student: string, plan: string, video: string, content = NOTE) =>
+    `insert into public.notes (user_id, video_id, plan_id, content) values ('${student}', '${video}', '${plan}', ${content})
+     on conflict (user_id, video_id, plan_id) do update set content = excluded.content`;
+  const contents = async (plan: string) =>
+    (await db.query<{ content: unknown }>(`select content from public.notes where plan_id = '${plan}'`)).rows;
+
+  it("saves and updates a note on an active plan, one row per video", async () => {
+    const student = await newStudent();
+    const { plan, video } = await planWithVideo(student);
+    expect(await result(student, save(student, plan, video))).toBe("ok");
+    expect(await result(student, save(student, plan, video, `'{"type":"doc","content":[]}'::jsonb`))).toBe("ok");
+    expect(await contents(plan)).toEqual([{ content: { type: "doc", content: [] } }]);
+  });
+
+  it("refuses a note for a video that is not in the plan (PL006)", async () => {
+    const student = await newStudent();
+    const { plan, outside } = await planWithVideo(student);
+    expect(await result(student, save(student, plan, outside))).toBe("PL006");
+  });
+
+  it("refuses a note over the size limit", async () => {
+    const student = await newStudent();
+    const { plan, video } = await planWithVideo(student);
+    const big = `jsonb_build_object('type', 'doc', 'text', repeat('a', 200001))`;
+    expect(await result(student, save(student, plan, video, big))).toBe("23514");
+  });
+
+  for (const status of ["paused", "completed"] as const) {
+    it(`a ${status} plan's notes are read-only but readable, and can still be deleted`, async () => {
+      const student = await newStudent();
+      const { plan, video } = await planWithVideo(student);
+      expect(await result(student, save(student, plan, video))).toBe("ok");
+      expect(await result(student, setStatus(plan, status))).toBe("ok");
+
+      expect(await result(student, save(student, plan, video))).toBe("PL005");
+      const update = `update public.notes set content = '{"type":"doc","content":[]}' where plan_id = '${plan}'`;
+      expect(await result(student, update)).toBe("PL005");
+      const read = await asStudent(student, `select content->>'type' as type from public.notes where plan_id = '${plan}'`);
+      expect(read.rows).toEqual([{ type: "doc" }]);
+
+      expect(await result(student, `delete from public.notes where plan_id = '${plan}'`)).toBe("ok");
+      expect(await contents(plan)).toEqual([]);
+    });
+  }
+
+  // The notes page and the Markdown export read exactly these, with the student's session.
+  const notesPageReads = (plan: string) => [
+    `select id, subject, status from public.plans where id = '${plan}'`,
+    `select s.name, sv.video_id from public.sections s join public.section_videos sv on sv.section_id = s.id where s.plan_id = '${plan}'`,
+    `select video_id, content->>'type' as type, updated_at from public.notes where plan_id = '${plan}'`,
+  ];
+
+  it("another student gets nothing the notes page or export reads (so the app gives a 404)", async () => {
+    const owner = await newStudent();
+    const other = await newStudent();
+    const { plan, video } = await planWithVideo(owner);
+    expect(await result(owner, save(owner, plan, video))).toBe("ok");
+    for (const status of ["active", "paused", "completed"] as const) {
+      if (status !== "active") expect(await result(owner, setStatus(plan, status))).toBe("ok");
+      for (const query of notesPageReads(plan)) expect((await asStudent(other, query)).rows).toEqual([]);
+    }
+  });
+
+  for (const status of ["paused", "completed"] as const) {
+    it(`the owner can still read everything the notes page and export need on a ${status} plan`, async () => {
+      const student = await newStudent();
+      const { plan, video } = await planWithVideo(student);
+      expect(await result(student, save(student, plan, video))).toBe("ok");
+      expect(await result(student, setStatus(plan, status))).toBe("ok");
+      const results = [];
+      for (const query of notesPageReads(plan)) results.push(await asStudent(student, query));
+      const [plans, sections, notes] = results;
+      expect(plans.rows).toMatchObject([{ id: plan, status }]);
+      expect(sections.rows.length).toBeGreaterThan(0);
+      expect(notes.rows).toMatchObject([{ video_id: video, type: "doc" }]);
+      expect(notes.rows[0].updated_at).toBeTruthy();
+    });
+  }
+
+  it("one student cannot read, write, change or delete another student's notes", async () => {
+    const owner = await newStudent();
+    const other = await newStudent();
+    const { plan, video } = await planWithVideo(owner);
+    expect(await result(owner, save(owner, plan, video))).toBe("ok");
+
+    expect((await asStudent(other, `select * from public.notes where plan_id = '${plan}'`)).rows).toEqual([]);
+    expect(["PL005", "42501"]).toContain(await result(other, save(other, plan, video)));
+    expect(["PL005", "42501"]).toContain(await result(other, save(owner, plan, video)));
+    await asStudent(other, `update public.notes set content = '{}' where plan_id = '${plan}'`);
+    await asStudent(other, `delete from public.notes where plan_id = '${plan}'`);
+    expect(await contents(plan)).toHaveLength(1);
+    expect((await contents(plan))[0].content).toMatchObject({ type: "doc" });
+  });
+
+  it("a note cannot be moved to another video", async () => {
+    const student = await newStudent();
+    const { plan, video, outside } = await planWithVideo(student);
+    expect(await result(student, save(student, plan, video))).toBe("ok");
+    expect(await result(student, `update public.notes set video_id = '${outside}' where plan_id = '${plan}'`)).toBe("PL003");
+  });
+
+  /** The note's owner, plan, video and content, to check a refused move changed nothing. */
+  const noteRow = async (plan: string) =>
+    (
+      await db.query<Record<string, unknown>>(
+        `select user_id, plan_id, video_id, content from public.notes where plan_id = '${plan}'`,
+      )
+    ).rows;
+
+  it("a note cannot be moved to another plan (PL003), and stays unchanged", async () => {
+    const student = await newStudent();
+    // The student's other plan is paused, since only one plan can be active.
+    const otherPlan = await planWith(student, "paused");
+    const { plan, video } = await planWithVideo(student);
+    expect(await result(student, save(student, plan, video))).toBe("ok");
+    const before = await noteRow(plan);
+
+    const move = `update public.notes set plan_id = '${otherPlan}' where plan_id = '${plan}'`;
+    expect(await result(student, move)).toBe("PL003");
+    expect(await noteRow(plan)).toEqual(before);
+    expect(await noteRow(otherPlan)).toEqual([]);
+  });
+
+  it("a note cannot be given to another student, and stays unchanged", async () => {
+    const owner = await newStudent();
+    const other = await newStudent();
+    const { plan, video } = await planWithVideo(owner);
+    expect(await result(owner, save(owner, plan, video))).toBe("ok");
+    const before = await noteRow(plan);
+
+    // The trigger refuses the move (PL003) before row-level security would (42501).
+    const move = `update public.notes set user_id = '${other}' where plan_id = '${plan}'`;
+    expect(["PL003", "42501"]).toContain(await result(owner, move));
+    expect(await noteRow(plan)).toEqual(before);
+    expect((await asStudent(other, "select * from public.notes")).rows).toEqual([]);
+  });
+
+  it("deleting the plan still removes its notes", async () => {
+    const student = await newStudent();
+    const { plan, video } = await planWithVideo(student);
+    expect(await result(student, save(student, plan, video))).toBe("ok");
+    expect(await result(student, setStatus(plan, "completed"))).toBe("ok");
+    expect(await result(student, `delete from public.plans where id = '${plan}'`)).toBe("ok");
+    expect(await contents(plan)).toEqual([]);
+  });
+});

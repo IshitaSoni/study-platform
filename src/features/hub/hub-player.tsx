@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { completeVideo, saveVideoPosition } from "./hub-actions";
+import { useHub } from "./hub-context";
 import { completes, shouldSavePosition, type CompletionTrigger, type PlayerMoment } from "./playback";
 import { PlayerState, loadYouTubeApi, type YTPlayer } from "./youtube-api";
 
@@ -40,6 +41,7 @@ export function HubPlayer({
   nextUnfinished: HubLink | null;
 }) {
   const router = useRouter();
+  const { setControls, videoScale } = useHub();
   const holder = useRef<HTMLDivElement>(null);
   const player = useRef<YTPlayer | null>(null);
   const lastSaved = useRef(startSeconds);
@@ -97,6 +99,11 @@ export function HubPlayer({
             onReady: () => {
               const iframe = player.current?.getIframe();
               if (iframe) iframe.title = `YouTube video player: ${title}`;
+              // The notes read the time for "Add timestamp" and seek when a timestamp is clicked.
+              setControls({
+                currentTime: () => player.current?.getCurrentTime() ?? null,
+                seek: (seconds) => player.current?.seekTo(seconds, true),
+              });
             },
             onStateChange: ({ data }) => {
               if (data === PlayerState.PLAYING) {
@@ -131,14 +138,19 @@ export function HubPlayer({
       document.removeEventListener("visibilitychange", onHide);
       window.removeEventListener("pagehide", onHide);
       savePosition("leaving");
+      setControls(null);
       player.current?.destroy();
       player.current = null;
     };
-  }, [youtubeId, startSeconds, title, savePosition, complete]);
+  }, [youtubeId, startSeconds, title, savePosition, complete, setControls]);
 
   return (
     <div className="grid gap-3">
-      <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-black">
+      {/* The divider below sets the video's width; its height follows the 16:9 frame. */}
+      <div
+        className="relative mx-auto aspect-video w-full overflow-hidden rounded-xl bg-black"
+        style={{ width: `${videoScale}%` }}
+      >
         {/* The IFrame API replaces this element with YouTube's embed. */}
         <div ref={holder} className="absolute inset-0 size-full [&>iframe]:size-full" />
         {playerError && (

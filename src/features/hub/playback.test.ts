@@ -162,3 +162,21 @@ describe("watchHref", () => {
     expect(watchHref("p1", "v1")).toBe("/plans/p1/watch/v1");
   });
 });
+
+describe("timestamp links into the hub", () => {
+  it("adds the start time in whole seconds", async () => {
+    const { watchAtHref } = await import("./playback");
+    expect(watchAtHref("p1", "v1", 156.9)).toBe("/plans/p1/watch/v1?t=156");
+    expect(watchAtHref("p1", "v1", -3)).toBe("/plans/p1/watch/v1?t=0");
+  });
+
+  it("reads ?t= only as whole seconds within the video", async () => {
+    const { startFromQuery } = await import("./playback");
+    expect(startFromQuery("156", 600)).toBe(156);
+    expect(startFromQuery("0", 600)).toBe(0);
+    expect(startFromQuery("600", 600)).toBeNull();
+    for (const bad of [undefined, "", "1.5", "-1", "12s", "abc", "1234567"]) expect(startFromQuery(bad, 600)).toBeNull();
+    expect(startFromQuery(["1", "2"], 600)).toBeNull();
+    expect(startFromQuery("90000", 0)).toBe(90000);
+  });
+});

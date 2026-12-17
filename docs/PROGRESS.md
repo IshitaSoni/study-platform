@@ -12,6 +12,7 @@
 - Plan pages by status (`planAccess`): active overview with today's goal, catch-up, sections with quiz days and the day-by-day list; paused read-only overview; completed summary. Dashboard cards show the status as text. Continue opens the next unfinished video in the hub.
 
 - Learning hub `/plans/[id]/watch/[videoId]` (active plans only): YouTube IFrame player, course sidebar, Previous and Next, Mark as complete (also when a video ends), resume from the saved position, "Next video" offer without autoplay, notes placeholder. Database rules in migration `20261215090000_progress_rules.sql` (applied).
+- Notes in the hub: Tiptap editor below the video with autosave, timestamps, basic formatting and a draggable divider; read-only notes on paused and finished plans; Markdown export from the plan page in every status. Database rules in migration `20261217090000_notes_rules.sql` (applied).
 
 ## Before deployment (do not skip)
 
@@ -22,6 +23,6 @@
 
 ## Next
 
-- Notes in the hub (step 5; with the draggable divider between video and notes), streak calendar (pass `isPlanDay`; record the day in `completeVideo` in `src/features/hub/hub-actions.ts` when `markVideoDone` returns `firstTime`), quizzes.
+- Notes export as PDF (P1), streak calendar (pass `isPlanDay`; record the day in `completeVideo` in `src/features/hub/hub-actions.ts` when `markVideoDone` returns `firstTime`), quizzes.
 - After the learning hub: require progress before a plan can be finished (for example 80% of videos done, or the end date passed), in the database as well as in `status.ts`.
 - Pasting your own playlist link (PRD 6.1) and editing a saved plan (shift days, rest days).

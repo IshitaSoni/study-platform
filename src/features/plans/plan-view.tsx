@@ -1,3 +1,4 @@
+import { NotesSection } from "@/features/notes/notes-section";
 import type { PlanDetail } from "@/server/db/plans";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
@@ -23,7 +24,8 @@ import type { PlanStatus } from "./status";
 /**
  * A plan's page. What it shows depends on the plan's status (see planAccess): an overview
  * for active and paused plans, a read-only summary for finished ones.
- * `otherActivePlan` is the student's active plan if it is not this one.
+ * `otherActivePlan` is the student's active plan if it is not this one. Notes are on their
+ * own page (/plans/[id]/notes), linked from every status.
  */
 export function PlanView({
   detail,
@@ -138,6 +140,9 @@ function PlanOverview({
           )}
         </section>
       )}
+
+      {/* Notes have their own page; it and the download work in every status. */}
+      <NotesSection planId={plan.id} count={detail.videosWithNotes.size} editable={access.hub} />
     </div>
   );
 }
@@ -251,14 +256,7 @@ function PlanSummary({ detail, timeZone }: { detail: PlanDetail; timeZone: strin
         <p className="text-muted-foreground">Quiz results will appear here once quizzes are available.</p>
       </section>
 
-      <section aria-labelledby="notes-heading" className="grid gap-2">
-        <h2 id="notes-heading" className="text-lg font-semibold">
-          Notes
-        </h2>
-        <p className="text-muted-foreground">
-          Your notes stay available, and you will be able to export them, even though this plan is finished.
-        </p>
-      </section>
+      <NotesSection planId={plan.id} count={notesCount} editable={false} />
 
       <section aria-labelledby="sections-heading" className="grid gap-3">
         <h2 id="sections-heading" className="text-lg font-semibold">
