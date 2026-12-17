@@ -1,4 +1,5 @@
 import { addDays, toLocalDate, type DateString } from "@/lib/dates";
+import { formatDuration, formatLongDate } from "./format";
 import type { PlanStatus } from "./status";
 import type { StatusChange } from "./timeline";
 
@@ -182,4 +183,46 @@ export function planSummary(
     sectionsTotal: withVideos.length,
     daysStudied: new Set(completedAt.map((at) => toLocalDate(at, timeZone))).size,
   };
+}
+
+/**
+ * The video Continue opens: the next one due in the current schedule (nextVideoId), or, if
+ * none is scheduled, the first unfinished video in study order. Null when every video is done.
+ */
+export function continueVideoId(
+  goals: DayGoal[],
+  ctx: ScheduleContext,
+  done: ReadonlySet<string>,
+  order: string[],
+): string | null {
+  return nextVideoId(goals, ctx, done) ?? order.find((id) => !done.has(id)) ?? null;
+}
+
+const videoCount = (n: number) => `${n} ${n === 1 ? "video" : "videos"}`;
+
+export interface TodayText {
+  /** One line about today: videos and minutes left, a catch-up day, or why there is nothing. */
+  summary: string;
+  /** Videos from earlier days still to do, if any. */
+  catchUp: string | null;
+}
+
+/** Today's goal in words, for the plan page and the dashboard card. `start` is the plan's first day. */
+export function todayText(goal: TodayGoal, ctx: ScheduleContext, start: DateString): TodayText {
+  const left = goal.items.filter((i) => i.state !== "done").length;
+  let summary: string;
+  if (goal.day?.isBuffer) summary = "Catch-up and revision day. No new videos today.";
+  else if (goal.day && goal.items.length > 0)
+    summary =
+      left > 0
+        ? `${videoCount(left)} left today, about ${formatDuration(goal.secondsLeft)}.`
+        : "Today's videos are done.";
+  else if (ctx.today < start) summary = `Your plan starts on ${formatLongDate(start)}.`;
+  else summary = "No new videos are scheduled today.";
+
+  const catchUp =
+    goal.catchUp.length > 0
+      ? `Catch-up: ${videoCount(goal.catchUp.length)} from earlier days, about ${formatDuration(goal.catchUpSeconds)}.`
+      : null;
+  return { summary, catchUp };
 }

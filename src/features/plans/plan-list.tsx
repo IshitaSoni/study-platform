@@ -1,6 +1,8 @@
 import Link from "next/link";
+import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { Tables } from "@/server/db/types";
+import type { ActiveCard } from "./active-card";
 import { PlanStatusBadge } from "./badges";
 import { formatLongDate } from "./format";
 import type { PlanStatus } from "./status";
@@ -20,7 +22,7 @@ const CARD: Record<"active" | "paused" | "completed", { card: string; meta: stri
   completed: { card: "border bg-muted", meta: "text-foreground" },
 };
 
-function PlanCard({ plan }: { plan: PlanSummary }) {
+function PlanCard({ plan, active }: { plan: PlanSummary; active?: ActiveCard | null }) {
   const status = plan.status as PlanStatus;
   const style = CARD[status === "active" || status === "paused" ? status : "completed"];
   return (
@@ -40,12 +42,54 @@ function PlanCard({ plan }: { plan: PlanSummary }) {
         <span className="capitalize">{plan.level}</span> · {plan.duration_days} days · from{" "}
         {formatLongDate(plan.start_date)}
       </p>
+      {active && <ActiveCardBody card={active} />}
     </li>
   );
 }
 
+/**
+ * The active plan's today's goal and its main button. The button sits above the card's
+ * stretched title link (relative z-10), so both stay clickable and reachable with Tab.
+ */
+function ActiveCardBody({ card }: { card: ActiveCard }) {
+  if (card.kind === "all_done") {
+    return (
+      <div className="relative z-10 mt-3 grid gap-2">
+        <p>Every video in this plan is done.</p>
+        <Link href={card.href} className={`${buttonVariants({ size: "lg" })} justify-self-start`}>
+          Plan complete: finish it
+        </Link>
+      </div>
+    );
+  }
+  return (
+    <div className="relative z-10 mt-3 grid gap-3">
+      <div className="grid gap-1 text-sm">
+        <p>
+          <span className="font-medium">Today: </span>
+          {card.today.summary}
+        </p>
+        {card.today.catchUp && <p>{card.today.catchUp}</p>}
+      </div>
+      <Link
+        href={card.href}
+        className={`${buttonVariants({ size: "lg" })} h-auto min-h-9 max-w-full justify-self-start py-2 text-left whitespace-normal`}
+      >
+        Continue: {card.title}
+      </Link>
+    </div>
+  );
+}
+
 /** The dashboard's plans: active first, then "Paused plans" and "Completed". */
-export function PlanGroups({ plans }: { plans: PlanSummary[] }) {
+export function PlanGroups({
+  plans,
+  activeCards = {},
+}: {
+  plans: PlanSummary[];
+  /** Continue and today's goal for active plans, by plan id. */
+  activeCards?: Record<string, ActiveCard | null>;
+}) {
   const groups = [
     { title: "Active plan", plans: plans.filter((p) => p.status === "active") },
     { title: "Paused plans", plans: plans.filter((p) => p.status === "paused") },
@@ -60,7 +104,7 @@ export function PlanGroups({ plans }: { plans: PlanSummary[] }) {
             <h2 className="text-lg font-semibold">{group.title}</h2>
             <ul className="grid gap-3">
               {group.plans.map((plan) => (
-                <PlanCard key={plan.id} plan={plan} />
+                <PlanCard key={plan.id} plan={plan} active={activeCards[plan.id]} />
               ))}
             </ul>
           </section>
