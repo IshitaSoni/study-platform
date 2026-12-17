@@ -18,7 +18,7 @@ describe("planAccess", () => {
     expect(planAccess("active")).toEqual({
       view: "overview",
       schedule: "full",
-      videoLinks: true,
+      hubLinks: true,
       hub: true,
       continueButton: true,
       actions: ["pause", "finish"],
@@ -31,7 +31,7 @@ describe("planAccess", () => {
     expect(planAccess("paused")).toEqual({
       view: "overview",
       schedule: "teaser",
-      videoLinks: false,
+      hubLinks: false,
       hub: false,
       continueButton: false,
       actions: ["resume", "finish"],
@@ -45,7 +45,7 @@ describe("planAccess", () => {
     expect(planAccess("completed")).toEqual({
       view: "summary",
       schedule: "none",
-      videoLinks: false,
+      hubLinks: false,
       hub: false,
       continueButton: false,
       actions: [],
@@ -66,7 +66,7 @@ describe("planAccess", () => {
     for (const status of ALL) {
       const access = planAccess(status);
       expect(access.continueButton).toBe(access.hub);
-      expect(access.videoLinks).toBe(access.schedule === "full");
+      expect(access.hubLinks).toBe(access.schedule === "full");
     }
   });
 });

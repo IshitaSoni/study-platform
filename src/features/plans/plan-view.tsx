@@ -3,15 +3,15 @@ import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
 import { watchHref } from "@/features/hub/playback";
 import { planAccess, resumeButtonLabel, visibleDays, type PlanAccess } from "./access";
-import { formatDuration, formatLongDate } from "./format";
 import {
-  nextVideoId,
+  continueVideoId,
   planDates,
   planProgress,
   planSummary,
   quizDays,
   scheduleContext,
   todayGoal,
+  todayText,
   type ScheduleContext,
 } from "./overview";
 import { PlanActionsPanel, PlanActionsProvider } from "./plan-actions-panel";
@@ -70,7 +70,7 @@ function PlanOverview({
   const durations = new Map(allVideos.map((v) => [v.id, v.duration_seconds]));
   const progress = planProgress(allVideos.map((v) => v.id), done);
   const dates = planDates(plan.start_date, plan.duration_days, goals);
-  const next = nextVideoId(goals, ctx, done);
+  const next = continueVideoId(goals, ctx, done, allVideos.map((v) => v.id));
   // Only the days this status may see are rendered; the rest never reach the browser.
   const days = visibleDays(access, goals);
   const sectionNames = new Map(sections.map((s) => [s.id, s.name]));
@@ -94,7 +94,7 @@ function PlanOverview({
       )}
 
       {access.hub && (
-        <TodaysGoal ctx={ctx} goals={goals} videos={videos} durations={durations} done={done} start={dates.start} />
+        <TodaysGoal planId={plan.id} ctx={ctx} goals={goals} videos={videos} durations={durations} done={done} start={dates.start} />
       )}
 
       {access.continueButton && next && (
@@ -127,7 +127,7 @@ function PlanOverview({
             Day by day
           </h2>
           {access.schedule === "full" ? (
-            <DayByDay goals={days} videos={videos} sectionNames={sectionNames} done={done} ctx={ctx} />
+            <DayByDay planId={plan.id} goals={days} videos={videos} sectionNames={sectionNames} done={done} ctx={ctx} />
           ) : (
             <LockedTeaser
               goals={days}
@@ -143,6 +143,7 @@ function PlanOverview({
 }
 
 function TodaysGoal({
+  planId,
   ctx,
   goals,
   videos,
@@ -150,6 +151,7 @@ function TodaysGoal({
   done,
   start,
 }: {
+  planId: string;
   ctx: ScheduleContext;
   goals: ReturnType<typeof toDayGoals>;
   videos: VideoMap;
@@ -158,37 +160,40 @@ function TodaysGoal({
   start: string;
 }) {
   const goal = todayGoal(goals, ctx, done, durations);
-  let summary: string;
-  if (goal.day?.isBuffer) summary = "Catch-up and revision day. No new videos today.";
-  else if (goal.day && goal.items.length > 0)
-    summary = goal.secondsLeft > 0 ? `About ${formatDuration(goal.secondsLeft)} left today.` : "Today's videos are done.";
-  else if (ctx.today < start) summary = `Your plan starts on ${formatLongDate(start)}.`;
-  else summary = "No new videos are scheduled today.";
+  const text = todayText(goal, ctx, start);
 
   return (
     <section aria-labelledby="today-heading" className="grid gap-3 rounded-xl border-2 border-primary bg-card p-4">
       <h2 id="today-heading" className="text-lg font-semibold">
         Today&apos;s goal
       </h2>
-      <p>{summary}</p>
+      <p>{text.summary}</p>
       {goal.items.length > 0 && (
         <ul className="divide-y">
           {goal.items.map((i, index) => {
             const video = videos.get(i.item.videoId);
-            return video ? <VideoLine key={index} item={i.item} video={video} state={i.state} /> : null;
+            return video ? (
+              <VideoLine key={index} href={watchHref(planId, i.item.videoId)} item={i.item} video={video} state={i.state} />
+            ) : null;
           })}
         </ul>
       )}
       {goal.catchUp.length > 0 && (
         <div className="grid gap-1">
-          <h3 className="font-medium">
-            Catch-up: {goal.catchUp.length} {goal.catchUp.length === 1 ? "video" : "videos"} from earlier days (about{" "}
-            {formatDuration(goal.catchUpSeconds)})
-          </h3>
+          <h3 className="font-medium">{text.catchUp}</h3>
           <ul className="divide-y">
             {goal.catchUp.map((i, index) => {
               const video = videos.get(i.item.videoId);
-              return video ? <VideoLine key={index} item={i.item} video={video} state={i.state} date={i.date} /> : null;
+              return video ? (
+                <VideoLine
+                  key={index}
+                  href={watchHref(planId, i.item.videoId)}
+                  item={i.item}
+                  video={video}
+                  state={i.state}
+                  date={i.date}
+                />
+              ) : null;
             })}
           </ul>
         </div>

@@ -26,8 +26,8 @@ export interface PlanAccess {
   view: "overview" | "summary";
   /** The day-by-day list: all of it, the locked teaser, or nothing. */
   schedule: "full" | "teaser" | "none";
-  /** Whether video titles link to their YouTube pages in the day-by-day list. */
-  videoLinks: boolean;
+  /** Whether video titles in today's goal and the day-by-day list open the video in the hub. */
+  hubLinks: boolean;
   /** Whether the student can study in the hub (open videos, mark them done). */
   hub: boolean;
   /** Whether the overview offers Continue (into the hub). */
@@ -49,7 +49,7 @@ export function planAccess(status: PlanStatus): PlanAccess {
       return {
         view: "overview",
         schedule: "full",
-        videoLinks: true,
+        hubLinks: true,
         hub: true,
         continueButton: true,
         actions: availableActions(status),
@@ -60,7 +60,7 @@ export function planAccess(status: PlanStatus): PlanAccess {
       return {
         view: "overview",
         schedule: "teaser",
-        videoLinks: false,
+        hubLinks: false,
         hub: false,
         continueButton: false,
         actions: availableActions(status),
@@ -72,7 +72,7 @@ export function planAccess(status: PlanStatus): PlanAccess {
       return {
         view: "summary",
         schedule: "none",
-        videoLinks: false,
+        hubLinks: false,
         hub: false,
         continueButton: false,
         actions: [],
