@@ -116,7 +116,9 @@ docs/                  # PRD and decisions
 
 **Streaks**
 
-- A streak day = at least one video completed or one quiz taken. Compute dates in the user's timezone. Support rest days and one streak freeze per month.
+- A streak day = at least one video completed or one quiz taken. Compute dates in the user's timezone.
+- Each plan has its own streak of consecutive kept days: a streak day, or a missed day forgiven automatically, first as the week's rest day (one per Monday-Sunday week), then as a freeze (at least 15 days after the last one). Both are shared across the student's plans and used only while there is a streak to protect. Never store them; work them out from history.
+- A pause with at least one whole day in it sets the streak to 0. Best streak and total days studied cover all plans and never reset.
 
 ## Code conventions
 

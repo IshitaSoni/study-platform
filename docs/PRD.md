@@ -123,10 +123,11 @@ Four core features make up the MVP; the rest are phase 2 and later. Priority: P0
 
 ### 6.3 Learning Streak Calendar (P0)
 
-- Monthly calendar showing studied days, missed days, rest days and the current day.
+- Monthly calendar for each plan showing studied, rest (automatic), freeze (automatic), missed, paused and upcoming days, and the current day.
 - A day counts as a streak day when the student completes at least one video or takes one quiz (the rule is configurable by the plan).
-- Current streak, longest streak and a plan-progress bar.
-- One "streak freeze" per month and planned rest days, to avoid punishing real life (P1).
+- Current streak per plan, best streak and total days studied across all plans, the plan day ("Day 12 of 32") and whether the student is on track.
+- To avoid punishing real life, missed days are forgiven automatically while there is a streak to protect: one rest day per Monday-Sunday week, then one freeze every 15 days. Both are shared across the student's plans and count towards the streak. Students do not plan or place them.
+- Pausing a plan for at least one whole day sets its streak back to 0, but moves its end date.
 - Daily email or push reminders (email in MVP, push in phase 2).
 
 ### 6.4 AI Quiz (P0)
@@ -230,7 +231,7 @@ The student's browser talks only to our backend and to the YouTube player; the b
 | Note              | user, video, plan, rich-text content, timestamps referenced                    |
 | Quiz and Question | section, source videos, question, options, answer, explanation, timestamp link |
 | QuizAttempt       | user, quiz, answers, score, taken at                                           |
-| StreakDay         | user, date, activity type (video, quiz, rest)                                  |
+| StreakDay         | Not used: streaks are worked out from progress and plan status history         |
 
 **AI quiz approach.** For each completed section, the worker gathers the section's video titles, descriptions, chapters, transcript where one is legitimately available, and optionally the student's notes. The LLM returns structured questions with the source video and timestamp. A second pass checks that each question has exactly one defensible answer and is supported by the source text; questions that fail are dropped. Quizzes are cached per section so identical playlists are not regenerated for every student.
 
