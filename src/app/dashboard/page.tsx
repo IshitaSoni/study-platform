@@ -12,6 +12,8 @@ import { studentTimeZone } from "@/features/plans/local-today";
 import { NewPlanButton } from "@/features/plans/new-plan-button";
 import { PlanGroups } from "@/features/plans/plan-list";
 import { startGateFor } from "@/features/plans/start-gate-server";
+import { loadStreaks } from "@/features/streaks/streak-data";
+import { DashboardStreak } from "@/features/streaks/streak-stats";
 import { toLocalDate } from "@/lib/dates";
 import { getVerifiedUser } from "@/server/db/auth";
 import { listPlans } from "@/server/db/plans";
@@ -31,9 +33,12 @@ async function Dashboard() {
   ]);
   const today = toLocalDate(new Date(), zone);
   const active = plans.filter((p) => p.status === "active");
-  const cards = Object.fromEntries(
-    await Promise.all(active.map(async (p) => [p.id, await activeCardFor(user.id, p.id, today)] as const)),
-  );
+  const [streaks, cardList] = await Promise.all([
+    loadStreaks(user.id, today),
+    Promise.all(active.map(async (p) => [p.id, await activeCardFor(user.id, p.id, today)] as const)),
+  ]);
+  const cards = Object.fromEntries(cardList);
+  const streak = active[0] && streaks.plans.get(active[0].id);
 
   return (
     <>
@@ -46,7 +51,14 @@ async function Dashboard() {
         <NewPlanButton gate={gate} />
       </div>
       {plans.length > 0 ? (
-        <PlanGroups plans={plans} activeCards={cards} />
+        <>
+          <DashboardStreak
+            active={streak ? { current: streak.current, studiedToday: streak.days.get(today) === "studied" } : null}
+            bestStreak={streaks.bestStreak}
+            totalDaysStudied={streaks.totalDaysStudied}
+          />
+          <PlanGroups plans={plans} activeCards={cards} />
+        </>
       ) : (
         <section
           aria-labelledby="empty-heading"

@@ -4,6 +4,7 @@ import { useActionState, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useInitialTimezone } from "@/features/auth/timezone-sync";
 import { suggestPlaylistsAction, type SuggestState } from "./actions";
 import { ACTIVE_PLAN_NOTICE_ID, ActivePlanNotice } from "./active-plan-notice";
 import { LEVELS } from "./input";
@@ -13,8 +14,12 @@ import { SuggestionList } from "./suggestion-list";
 
 const idle: SuggestState = { status: "idle" };
 
-/** `blocked`: the student already has an active plan, so searching is switched off. */
-export function PlanForm({ blocked = false }: { blocked?: boolean }) {
+/**
+ * `blocked`: the student already has an active plan, so searching is switched off.
+ * `needsTimezone`: the profile has no timezone yet, so it is saved before the plan is dated.
+ */
+export function PlanForm({ blocked = false, needsTimezone = false }: { blocked?: boolean; needsTimezone?: boolean }) {
+  const timezoneSaved = useInitialTimezone(needsTimezone);
   const [state, formAction, pending] = useActionState(suggestPlaylistsAction, idle);
   // Controlled, so the values stay in the form after it is submitted.
   const [subject, setSubject] = useState("");
@@ -32,6 +37,7 @@ export function PlanForm({ blocked = false }: { blocked?: boolean }) {
   function showPreview(request: Record<string, unknown>) {
     setCreateError("");
     startPreview(async () => {
+      await timezoneSaved();
       const next = await previewPlan(request);
       // The AI note comes with the first preview only; keep it while the student adjusts.
       setPreview((previous) =>
@@ -58,6 +64,7 @@ export function PlanForm({ blocked = false }: { blocked?: boolean }) {
     setCreateError("");
     startCreate(async () => {
       // On success the server redirects to the dashboard; only a failure comes back.
+      await timezoneSaved();
       const result = await createPlan(okPreview.request);
       if (result) setCreateError(result.message);
     });

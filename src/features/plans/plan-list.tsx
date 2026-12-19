@@ -55,7 +55,7 @@ function ActiveCardBody({ card }: { card: ActiveCard }) {
   if (card.kind === "all_done") {
     return (
       <div className="relative z-10 mt-3 grid gap-2">
-        <p>Every video in this plan is done.</p>
+        <p>Every video in this plan is done. {card.message}</p>
         <Link href={card.href} className={`${buttonVariants({ size: "lg" })} justify-self-start`}>
           Plan complete: finish it
         </Link>
@@ -65,11 +65,12 @@ function ActiveCardBody({ card }: { card: ActiveCard }) {
   return (
     <div className="relative z-10 mt-3 grid gap-3">
       <div className="grid gap-1 text-sm">
+        <p className="font-medium">{card.planDay}</p>
+        <p>{card.pace}</p>
         <p>
           <span className="font-medium">Today: </span>
           {card.today.summary}
         </p>
-        {card.today.catchUp && <p>{card.today.catchUp}</p>}
       </div>
       <Link
         href={card.href}

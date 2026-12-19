@@ -44,8 +44,8 @@ export async function saveVideoPosition(raw: unknown): Promise<HubResult> {
 
 /**
  * Marks a video done, from the button or when playback ends. Marking it again changes
- * nothing. Later, the streak calendar records the day here: only when `firstTime` is true,
- * on the day of `completedAt` in the student's timezone.
+ * nothing. The database also records the day it counts for (progress.completed_on), which is
+ * all the streak calendar needs, so nothing else is written here.
  */
 export async function completeVideo(raw: unknown): Promise<HubResult> {
   try {
@@ -55,8 +55,6 @@ export async function completeVideo(raw: unknown): Promise<HubResult> {
     if (!parsed.success) return { status: "error", message: GENERIC_PLAN_MESSAGE };
     const { planId, videoId } = parsed.data;
     await markVideoDone(user.id, planId, videoId);
-    // Streak hook (step: streak calendar): if the result's firstTime is true, record the
-    // studied day here, server-side, from the database's completedAt.
     return { status: "ok" };
   } catch (error) {
     return failure(error);

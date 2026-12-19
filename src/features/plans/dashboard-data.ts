@@ -3,6 +3,7 @@ import type { DateString } from "@/lib/dates";
 import { getPlanDetail } from "@/server/db/plans";
 import { activeCard, type ActiveCard } from "./active-card";
 import { planDates, scheduleContext } from "./overview";
+import { doneOn } from "./plan-day";
 import { toDayGoals } from "./schedule-view";
 import type { PlanStatus } from "./status";
 
@@ -20,6 +21,7 @@ export async function activeCardFor(userId: string, planId: string, today: DateS
     order: [...new Set(videos.map((v) => v.id))],
     durations: new Map(videos.map((v) => [v.id, v.duration_seconds])),
     titles: new Map(videos.map((v) => [v.id, v.title])),
-    start: planDates(detail.plan.start_date, detail.plan.duration_days, goals).start,
+    ...planDates(detail.plan.start_date, detail.plan.duration_days, goals),
+    doneOn: doneOn(videos.map((v) => v.id), detail.completedOn),
   });
 }

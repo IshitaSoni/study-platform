@@ -7,6 +7,7 @@ import { ActivePlanNotice } from "@/features/plans/active-plan-notice";
 import { PlanForm } from "@/features/plans/plan-form";
 import { startGateFor } from "@/features/plans/start-gate-server";
 import { getVerifiedUser } from "@/server/db/auth";
+import { getTimezone } from "@/server/db/profiles";
 
 export const metadata: Metadata = { title: `New plan · ${brand.name}` };
 
@@ -15,8 +16,8 @@ export const metadata: Metadata = { title: `New plan · ${brand.name}` };
 async function NewPlan() {
   const user = await getVerifiedUser();
   if (!user) redirect("/login");
-  const gate = await startGateFor(user.id);
-  if (gate.allowed) return <PlanForm />;
+  const [gate, timezone] = await Promise.all([startGateFor(user.id), getTimezone(user.id)]);
+  if (gate.allowed) return <PlanForm needsTimezone={timezone === "UTC"} />;
   return (
     <>
       <ActivePlanNotice plan={gate.plan} message={gate.message} />

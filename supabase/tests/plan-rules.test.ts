@@ -2,6 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
+import { toStreakPlans } from "../../src/features/streaks/history";
+import { buildStreaks } from "../../src/features/streaks/streaks";
 
 /**
  * The plan rules in the database, run against the real migrations in an in-memory Postgres
@@ -834,5 +836,93 @@ describe("streak rules (20261219090000)", () => {
     }
     expect((await asStudent(owner, "select day::text from public.streak_days")).rows).toEqual([{ day: "2026-12-01" }]);
     expect((await asStudent(other, "select day from public.streak_days")).rows).toEqual([]);
+  });
+
+  type Status = "active" | "paused" | "completed";
+  const dec = (day: number) => `2026-12-${String(day).padStart(2, "0")}`;
+
+  /** Gives a plan a past: its status history, and one video completed at noon UTC on each day. */
+  async function setPast(student: string, plan: string, videos: string[], changes: [Status, string][], studied: string[]) {
+    await db.exec(`delete from public.plan_status_changes where plan_id = '${plan}'`);
+    for (const [status, day] of changes) {
+      await db.exec(`insert into public.plan_status_changes (plan_id, status, changed_on) values ('${plan}', '${status}', '${day}')`);
+    }
+    for (const [i, day] of studied.entries()) {
+      await db.exec(`insert into public.progress (user_id, video_id, plan_id, completed_at)
+        values ('${student}', '${videos[i]}', '${plan}', '${day}T12:00:00Z')`);
+    }
+  }
+
+  /** The student's streaks, from the rows their own session can read. */
+  async function streaksFor(student: string, today: string) {
+    const read = async <T>(sql: string) => (await asStudent(student, sql)).rows as T[];
+    return buildStreaks(
+      toStreakPlans({
+        plans: await read(`select p.id, p.subject, p.status, (select count(*)::int from public.sections s
+          join public.section_videos sv on sv.section_id = s.id where s.plan_id = p.id) as "videoCount" from public.plans p`),
+        changes: await read(`select plan_id as "planId", status, changed_on::text as "changedOn"
+          from public.plan_status_changes order by seq`),
+        completed: await read(`select plan_id as "planId", completed_on::text as day
+          from public.progress where completed_at is not null`),
+      }),
+      today,
+    );
+  }
+
+  const firstWeek = [7, 8, 9, 10, 11, 12, 13].map(dec);
+
+  it("the example: 7 days studied, rest day, freeze, then a skip breaks the streak", async () => {
+    const student = await newStudent();
+    const { plan, videos } = await planWithVideos(student, 10);
+    await setPast(student, plan, videos, [["active", dec(7)]], firstWeek);
+    const at = async (day: number) => (await streaksFor(student, dec(day))).plans.get(plan)!;
+    expect((await at(16)).current).toBe(9);
+    const broken = await at(17);
+    expect(broken).toMatchObject({ current: 0, best: 9 });
+    expect([14, 15, 16].map((d) => broken.days.get(dec(d)))).toEqual(["rest", "freeze", "missed"]);
+  });
+
+  it("the example with a pause on days 10 and 11: the streak is 0 on day 12", async () => {
+    const student = await newStudent();
+    const { plan, videos } = await planWithVideos(student, 10);
+    await setPast(student, plan, videos, [["active", dec(7)], ["paused", dec(16)], ["active", dec(18)]], firstWeek);
+    expect((await streaksFor(student, dec(18))).plans.get(plan)).toMatchObject({ current: 0, best: 9, awayDays: 2 });
+  });
+
+  it("pausing and resuming today, through the status rules, keeps the streak", async () => {
+    const student = await newStudent();
+    const { plan, videos } = await planWithVideos(student, 2);
+    expect(await result(student, mark(student, plan, videos[0]))).toBe("ok");
+    expect(await result(student, setStatus(plan, "paused"))).toBe("ok");
+    expect(await result(student, setStatus(plan, "active"))).toBe("ok");
+    const today = String(await completedOn(plan));
+    expect((await streaksFor(student, today)).plans.get(plan)).toMatchObject({ current: 1, awayDays: 0 });
+  });
+
+  it("switching plans shares the weekly rest day, and another student sees none of it", async () => {
+    const student = await newStudent();
+    const a = await planWithVideos(student, 5);
+    expect(await result(student, setStatus(a.plan, "paused"))).toBe("ok");
+    const b = await planWithVideos(student, 5);
+    await setPast(student, b.plan, b.videos, [["active", dec(9)]], [dec(9)]);
+    await db.exec(`delete from public.progress where plan_id = '${a.plan}'`);
+    await setPast(student, a.plan, a.videos, [["active", dec(7)], ["paused", dec(9)]], [dec(7), dec(9)]);
+    const streaks = await streaksFor(student, dec(12));
+    expect(streaks.plans.get(a.plan)!.days.get(dec(8))).toBe("rest");
+    expect([10, 11].map((d) => streaks.plans.get(b.plan)!.days.get(dec(d)))).toEqual(["freeze", "missed"]);
+    expect(streaks.totalDaysStudied).toBe(2);
+
+    const other = await streaksFor(await newStudent(), dec(12));
+    expect(other).toMatchObject({ bestStreak: 0, totalDaysStudied: 0 });
+    expect(other.plans.size).toBe(0);
+  });
+
+  it("a finished plan keeps its streak, and its days stay in the totals", async () => {
+    const student = await newStudent();
+    const { plan, videos } = await planWithVideos(student, 3);
+    await setPast(student, plan, videos, [["active", dec(7)]], [7, 8, 9].map(dec));
+    expect((await streaksFor(student, dec(20))).plans.get(plan)!.current).toBe(3);
+    expect(await result(student, setStatus(plan, "completed"))).toBe("ok");
+    expect(await streaksFor(student, dec(20))).toMatchObject({ bestStreak: 3, totalDaysStudied: 3 });
   });
 });

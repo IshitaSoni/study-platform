@@ -3,6 +3,8 @@ import type { PlanDetail } from "@/server/db/plans";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
 import { watchHref } from "@/features/hub/playback";
+import type { PlanStreak } from "@/features/streaks/streaks";
+import { daysText } from "@/features/streaks/streak-stats";
 import { planAccess, resumeButtonLabel, visibleDays, type PlanAccess } from "./access";
 import {
   continueVideoId,
@@ -15,10 +17,12 @@ import {
   todayText,
   type ScheduleContext,
 } from "./overview";
+import { PlanCompletion } from "./completion";
 import { PlanActionsPanel, PlanActionsProvider } from "./plan-actions-panel";
+import { completionText, doneOn, paceText, planDayText, welcomeBackText } from "./plan-day";
 import { PlanHeader, ProgressBlock } from "./plan-header";
 import { DayByDay, LockedTeaser, SectionList, VideoLine, toDayGoals, type VideoMap } from "./schedule-view";
-import type { ActivePlanRef } from "./start-gate";
+import type { ActivePlanRef, StartGate } from "./start-gate";
 import type { PlanStatus } from "./status";
 
 /**
@@ -30,24 +34,29 @@ import type { PlanStatus } from "./status";
 export function PlanView({
   detail,
   today,
-  timeZone,
+  streak,
+  nextPlanGate,
   otherActivePlan,
 }: {
   detail: PlanDetail;
   today: string;
-  timeZone: string;
+  streak: PlanStreak | null;
+  /** Whether a new plan could be started once this one is finished. */
+  nextPlanGate: StartGate;
   otherActivePlan: ActivePlanRef | null;
 }) {
   const status = detail.plan.status as PlanStatus;
   const access = planAccess(status);
   return access.view === "summary" ? (
-    <PlanSummary detail={detail} timeZone={timeZone} />
+    <PlanSummary detail={detail} nextPlanGate={nextPlanGate} />
   ) : (
     <PlanActionsProvider planId={detail.plan.id}>
       <PlanOverview
         detail={detail}
         access={access}
         ctx={scheduleContext(status, detail.changes, today)}
+        streak={streak}
+        nextPlanGate={nextPlanGate}
         otherActivePlan={otherActivePlan}
       />
     </PlanActionsProvider>
@@ -58,11 +67,15 @@ function PlanOverview({
   detail,
   access,
   ctx,
+  streak,
+  nextPlanGate,
   otherActivePlan,
 }: {
   detail: PlanDetail;
   access: PlanAccess;
   ctx: ScheduleContext;
+  streak: PlanStreak | null;
+  nextPlanGate: StartGate;
   otherActivePlan: ActivePlanRef | null;
 }) {
   const { plan, sections, completedVideoIds: done } = detail;
@@ -76,6 +89,7 @@ function PlanOverview({
   // Only the days this status may see are rendered; the rest never reach the browser.
   const days = visibleDays(access, goals);
   const sectionNames = new Map(sections.map((s) => [s.id, s.name]));
+  const completedDay = doneOn(allVideos.map((v) => v.id), detail.completedOn);
 
   return (
     <div className="grid gap-8">
@@ -86,6 +100,25 @@ function PlanOverview({
         // A paused plan's end moves when it is resumed.
         endLabel={access.hub ? "Ends" : "Planned end"}
       />
+
+      {access.hub && streak !== null && streak.awayDays > 0 && (
+        <p role="status" className="rounded-xl border-2 border-dashed p-4 font-medium">
+          {welcomeBackText(streak.awayDays, dates.end)} Your streak starts again from 0.
+        </p>
+      )}
+
+      {completedDay ? (
+        <PlanCompletion text={completionText(completedDay, dates.end)} finished={false} gate={nextPlanGate} />
+      ) : (
+        access.hub && (
+          <div className="grid gap-1">
+            <p className="text-lg font-semibold">{planDayText(dates.start, dates.end, ctx.today)}</p>
+            <p>{paceText(todayGoal(goals, ctx, done, durations))}</p>
+          </div>
+        )
+      )}
+
+      <StreakLine planId={plan.id} current={streak?.current ?? 0} />
 
       <ProgressBlock {...progress} />
 
@@ -144,6 +177,20 @@ function PlanOverview({
       {/* Notes have their own page; it and the download work in every status. */}
       <NotesSection planId={plan.id} count={detail.videosWithNotes.size} editable={access.hub} />
     </div>
+  );
+}
+
+function StreakLine({ planId, current }: { planId: string; current: number }) {
+  return (
+    <p>
+      <span className="font-medium">Streak: {daysText(current)}</span> ·{" "}
+      <Link
+        href={`/streaks?plan=${planId}`}
+        className="rounded underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      >
+        Streak calendar
+      </Link>
+    </p>
   );
 }
 
@@ -208,7 +255,7 @@ function TodaysGoal({
 }
 
 /** A finished plan: read-only, no hub and no actions. */
-function PlanSummary({ detail, timeZone }: { detail: PlanDetail; timeZone: string }) {
+function PlanSummary({ detail, nextPlanGate }: { detail: PlanDetail; nextPlanGate: StartGate }) {
   const { plan, sections, completedVideoIds: done } = detail;
   const goals = toDayGoals(detail);
   const dates = planDates(plan.start_date, plan.duration_days, goals);
@@ -216,14 +263,16 @@ function PlanSummary({ detail, timeZone }: { detail: PlanDetail; timeZone: strin
   const stats = planSummary(
     sections.map((s) => ({ videoIds: s.videos.map((v) => v.id) })),
     done,
-    detail.completedAt,
-    timeZone,
+    detail.completedOn.values(),
   );
   const notesCount = detail.videosWithNotes.size;
+  const completedDay = doneOn(sections.flatMap((s) => s.videos.map((v) => v.id)), detail.completedOn);
 
   return (
     <div className="grid gap-8">
       <PlanHeader plan={plan} start={dates.start} end={finishedOn} endLabel="Finished" />
+
+      {completedDay && <PlanCompletion text={completionText(completedDay, dates.end)} finished gate={nextPlanGate} />}
 
       <ProgressBlock {...stats.progress} />
 
@@ -247,6 +296,14 @@ function PlanSummary({ detail, timeZone }: { detail: PlanDetail; timeZone: strin
             <dd className="text-2xl font-semibold">{notesCount}</dd>
           </div>
         </dl>
+        <p>
+          <Link
+            href={`/streaks?plan=${plan.id}`}
+            className="rounded underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            Streak calendar
+          </Link>
+        </p>
       </section>
 
       <section aria-labelledby="quiz-heading" className="grid gap-2">

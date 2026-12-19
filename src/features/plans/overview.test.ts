@@ -200,20 +200,15 @@ describe("planSummary", () => {
   const sections = [{ videoIds: ["a", "b"] }, { videoIds: ["c"] }, { videoIds: [] }];
 
   it("counts finished sections (empty ones ignored) and progress", () => {
-    const summary = planSummary(sections, new Set(["a", "b"]), [], "UTC");
+    const summary = planSummary(sections, new Set(["a", "b"]), []);
     expect(summary.progress).toEqual({ done: 2, total: 3, percent: 66 });
     expect(summary).toMatchObject({ sectionsFinished: 1, sectionsTotal: 2 });
   });
 
-  it("counts distinct study days in the student's timezone", () => {
-    const completedAt = [
-      "2026-12-01T10:00:00Z",
-      "2026-12-01T12:00:00Z", // same day
-      "2026-12-01T20:00:00Z", // 2 December in Kolkata, 1 December in UTC
-    ];
-    expect(planSummary(sections, new Set(), completedAt, "UTC").daysStudied).toBe(1);
-    expect(planSummary(sections, new Set(), completedAt, "Asia/Kolkata").daysStudied).toBe(2);
-    expect(planSummary(sections, new Set(), [], "UTC").daysStudied).toBe(0);
+  it("counts distinct study days", () => {
+    const days = ["2026-12-01", "2026-12-01", "2026-12-02"];
+    expect(planSummary(sections, new Set(), days).daysStudied).toBe(2);
+    expect(planSummary(sections, new Set(), []).daysStudied).toBe(0);
   });
 });
 

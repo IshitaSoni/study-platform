@@ -6,6 +6,8 @@ import { HeaderLink, SiteHeader } from "@/components/site-header";
 import { brand } from "@/config/brand";
 import { studentTimeZone } from "@/features/plans/local-today";
 import { PlanView } from "@/features/plans/plan-view";
+import { startGateFor } from "@/features/plans/start-gate-server";
+import { loadStreaks } from "@/features/streaks/streak-data";
 import { getVerifiedUser } from "@/server/db/auth";
 import { toLocalDate } from "@/lib/dates";
 import { getPlanDetail, listOtherPlans } from "@/server/db/plans";
@@ -21,18 +23,22 @@ async function Plan({ params }: { params: Params }) {
   if (!user) redirect("/login");
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
-  const [detail, timeZone, others] = await Promise.all([
+  const [detail, timeZone, others, nextPlanGate] = await Promise.all([
     getPlanDetail(user.id, id),
     studentTimeZone(user.id),
     listOtherPlans(user.id, id),
+    startGateFor(user.id, id),
   ]);
   if (!detail) notFound();
+  const today = toLocalDate(new Date(), timeZone);
+  const streak = (await loadStreaks(user.id, today)).plans.get(id) ?? null;
   const otherActive = others.find((p) => p.status === "active");
   return (
     <PlanView
       detail={detail}
-      today={toLocalDate(new Date(), timeZone)}
-      timeZone={timeZone}
+      today={today}
+      streak={streak}
+      nextPlanGate={nextPlanGate}
       otherActivePlan={otherActive ? { id: otherActive.id, subject: otherActive.subject } : null}
     />
   );
