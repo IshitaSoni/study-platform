@@ -349,6 +349,7 @@ export type Database = {
       progress: {
         Row: {
           completed_at: string | null
+          completed_on: string | null
           plan_id: string
           position_seconds: number
           updated_at: string
@@ -359,6 +360,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           completed_at?: string | null
+          completed_on?: string | null
           plan_id: string
           position_seconds?: number
           updated_at?: string
@@ -368,6 +370,7 @@ export type Database = {
         }
         Update: {
           completed_at?: string | null
+          completed_on?: string | null
           plan_id?: string
           position_seconds?: number
           updated_at?: string
