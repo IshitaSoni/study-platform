@@ -161,7 +161,7 @@ export async function getPlanDetail(userId: string, planId: string) {
       .select("id, goal_date, is_buffer_day, quiz_section_id, day_goal_videos(position, start_seconds, end_seconds, video_id)")
       .eq("plan_id", planId)
       .order("goal_date"),
-    supabase.from("progress").select("video_id, completed_at, position_seconds").eq("plan_id", planId),
+    supabase.from("progress").select("video_id, completed_at, completed_on, position_seconds").eq("plan_id", planId),
     // Which videos have notes; the note content is never read here.
     supabase.from("notes").select("video_id").eq("plan_id", planId),
     supabase.from("plan_status_changes").select("status, changed_on").eq("plan_id", planId).order("seq"),
@@ -191,8 +191,10 @@ export async function getPlanDetail(userId: string, planId: string) {
       day_goal_videos: [...goal.day_goal_videos].sort((a, b) => a.position - b.position),
     })),
     completedVideoIds: new Set(progress.data.filter((p) => p.completed_at).map((p) => p.video_id)),
-    /** When each video was marked done, for the days studied. */
-    completedAt: progress.data.flatMap((p) => (p.completed_at ? [p.completed_at] : [])),
+    /** The day each done video counts for, in the student's timezone, by video. */
+    completedOn: new Map(
+      progress.data.flatMap((p) => (p.completed_at && p.completed_on ? [[p.video_id, p.completed_on] as const] : [])),
+    ),
     /** Where the student stopped in each video they have opened in the hub. */
     positions: new Map(progress.data.map((p) => [p.video_id, p.position_seconds])),
     videosWithNotes: new Set(notes.data.map((n) => n.video_id)),

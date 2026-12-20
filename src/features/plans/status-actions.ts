@@ -2,6 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { diffDays } from "@/lib/dates";
 import { getVerifiedUser } from "@/server/db/auth";
 import {
   PlanStatusRefusedError,
@@ -119,7 +120,7 @@ export async function previewPlanStatus(raw: unknown): Promise<StatusPreview> {
   try {
     const loaded = await load(raw);
     if (!loaded.ok) return { status: "error", message: loaded.message };
-    const { action, unfinished, resume, pauses } = loaded;
+    const { action, detail, today, unfinished, resume, pauses } = loaded;
 
     if (action === "pause") {
       return {
@@ -127,7 +128,8 @@ export async function previewPlanStatus(raw: unknown): Promise<StatusPreview> {
         action,
         title: "Pause this plan?",
         lines: [
-          "Your schedule stops where it is. Days while the plan is paused never count as missed.",
+          "Your schedule stops where it is, and your end date moves when you resume.",
+          ...(unfinished > 0 ? ["If a whole day passes before you resume, your streak goes back to 0."] : []),
           "Pausing frees your active plan slot, so you can start or resume another plan.",
           `A paused plan still counts towards your ${MAX_SAVED_PLANS} saved plans. Finishing a plan frees a place.`,
         ],
@@ -144,7 +146,11 @@ export async function previewPlanStatus(raw: unknown): Promise<StatusPreview> {
               `The plan will end on ${dateLabel(resume.endDate)}.`,
             ];
       const switching = switchMessage(pauses);
-      if (switching) lines.unshift(switching);
+      if (switching) lines.unshift(switching, "If a whole day passes before you resume it, its streak goes back to 0.");
+      const since = pausedSince(detail.changes);
+      if (unfinished > 0 && since && diffDays(since, today) >= 2) {
+        lines.push("The pause was longer than a day, so your streak starts again from 0.");
+      }
       if (resume.extendedBy > 0) {
         lines.push(
           `You were behind when you paused, so the plan will be ${resume.extendedBy} ${resume.extendedBy === 1 ? "day" : "days"} longer than before.`,
@@ -196,7 +202,10 @@ export async function changePlanStatus(raw: unknown): Promise<StatusResult> {
         const sectionIds = new Map(detail.sections.map((s) => [s.id, s.id] as const));
         const rows = dayGoalRows(resume.schedule.days, sectionOfVideo, sectionIds, randomUUID);
         // Days from the pause on are replaced; days before it stay as they were.
-        await replaceDayGoalsFrom(detail.plan.id, pausedSince(detail.changes) ?? today, rows);
+        // With nothing left to schedule, the old days stay, so the planned end does too.
+        if (rows.dayGoals.length > 0) {
+          await replaceDayGoalsFrom(detail.plan.id, pausedSince(detail.changes) ?? today, rows);
+        }
         await setPlanStatus(userId, detail.plan.id, "active", resume.durationDays);
       } catch (error) {
         // Put back the plans paused for the switch; their schedules were not touched.

@@ -1,150 +1,174 @@
-import { addDays, daysInMonth, type DateString } from '../../lib/dates'
+import { addDays, diffDays, startOfWeek, type DateString } from "@/lib/dates";
+import type { StatusChange } from "../plans/timeline";
 
 /**
- * Streak maths. Pure functions over per-day records.
- * - A study day is a day with a completed video or a taken quiz.
- * - Rest days and freeze days keep a streak alive but do not add to it.
- * - If today has no record yet, the streak is counted up to yesterday (a grace period),
- *   so it does not show 0 first thing in the morning.
- * - Days when no plan was active (every plan paused or finished) are never missed: they
- *   keep a streak alive like a rest day. Pass `isPlanDay` (see features/plans/timeline.ts);
- *   without it every day counts, as before.
- * Dates must already be in the student's own timezone (see toLocalDate in lib/dates).
+ * Streak maths, over all of a student's plans at once. Pure; dates are already in the
+ * student's timezone. Nothing about rest days or freezes is stored: every read works them
+ * out again from the status history and the studied days, neither of which can be backdated.
+ *
+ * - A plan's streak is its number of consecutive kept days. A kept day is a studied day, or
+ *   a missed day forgiven automatically, and a streak always starts with a studied day.
+ * - A missed day is forgiven only while there is a streak to protect: first as the week's
+ *   rest day (one per Monday-Sunday week), then as a freeze (if the last one was at least
+ *   FREEZE_EVERY_DAYS earlier). Both are shared by all plans; if two plans need the same
+ *   date, one rest day or freeze covers it for both.
+ * - A missed day with nothing left to forgive it sets the streak to 0.
+ * - A pause with at least one whole day in it sets the streak to 0. A shorter one is ignored:
+ *   the day of the pause still needs a video, a rest day or a freeze.
+ * - Today is never missed until it ends.
+ * - Once every video is done, or the plan is finished, the streak keeps its value.
  */
 
-/** True if some plan was active on the day, so the day can be missed. */
-export type IsPlanDay = (day: DateString) => boolean
+export const FREEZE_EVERY_DAYS = 15;
 
-export type Activity = 'video' | 'quiz' | 'rest' | 'freeze'
+export interface StreakPlan {
+  id: string;
+  /** The status history, oldest first. */
+  changes: StatusChange[];
+  /**
+   * Days on which a video of this plan was completed. Quizzes: add the days a quiz was
+   * taken here, once the database sets quiz_attempts.taken_at itself.
+   */
+  studiedDays: Iterable<DateString>;
+  /** The day the last video was done, if every video is done. */
+  doneOn: DateString | null;
+}
 
-export interface StreakRecord {
-  day: DateString
-  activity: Activity
+/** 'open': today, not studied yet. Days on which the plan was not running have no state. */
+export type DayState = "studied" | "rest" | "freeze" | "missed" | "paused" | "open";
+
+export interface PlanStreak {
+  current: number;
+  best: number;
+  days: Map<DateString, DayState>;
+  /** Paused days just before a resume today, if the pause broke the streak; otherwise 0. */
+  awayDays: number;
 }
 
 export interface StreakSummary {
-  current: number
-  longest: number
-  studiedToday: boolean
-  totalStudyDays: number
+  plans: Map<string, PlanStreak>;
+  /** The best streak in any one plan. */
+  bestStreak: number;
+  /** Distinct days studied, across all plans. */
+  totalDaysStudied: number;
 }
 
-/** 'off': no plan was active that day (paused or finished), so it is not missed. */
-export type DayStatus = 'studied' | 'rest' | 'freeze' | 'missed' | 'off' | 'today' | 'future' | 'empty'
+/**
+ * on         the plan was active, so the day can be missed
+ * pause_day  the plan was paused on this day and stayed paused for at least a whole day
+ * paused     a whole day of a pause
+ */
+type Role = "on" | "pause_day" | "paused";
 
-const isStudy = (activity: Activity): boolean => activity === 'video' || activity === 'quiz'
+/** What each day was for a plan, and the pause that a resume today ended, if it was a whole day or more. */
+function rolesOf(plan: StreakPlan, today: DateString) {
+  const roles = new Map<DateString, Role>();
+  const set = (from: DateString, to: DateString, role: Role) => {
+    for (let d = from; d <= to; d = addDays(d, 1)) roles.set(d, role);
+  };
+  const setPause = (from: DateString, to: DateString) => {
+    set(from, from, "pause_day");
+    set(addDays(from, 1), to, "paused");
+  };
+  let last: DateString | null = null;
+  let activeFrom: DateString | null = null;
+  let pausedFrom: DateString | null = null;
+  let resumedAfter: DateString | null = null;
 
-/** One activity per day; a study activity wins over rest/freeze. Future records are ignored. */
-export function toDayMap(records: StreakRecord[], today: DateString): Map<DateString, Activity> {
-  const map = new Map<DateString, Activity>()
-  for (const record of records) {
-    if (record.day > today) continue
-    const existing = map.get(record.day)
-    if (existing === undefined || (!isStudy(existing) && isStudy(record.activity))) {
-      map.set(record.day, record.activity)
+  for (const change of plan.changes) {
+    // A change of timezone can date a later change earlier; history never goes back.
+    const on: DateString = last !== null && change.changedOn < last ? last : change.changedOn;
+    last = on;
+    if (change.status === "active") {
+      if (pausedFrom !== null && diffDays(pausedFrom, on) >= 2) {
+        setPause(pausedFrom, addDays(on, -1));
+        if (on === today) resumedAfter = pausedFrom;
+      }
+      pausedFrom = null;
+      activeFrom ??= on;
+    } else {
+      if (activeFrom !== null) set(activeFrom, change.status === "paused" ? on : addDays(on, -1), "on");
+      activeFrom = null;
+      if (change.status === "paused") {
+        pausedFrom ??= on;
+      } else if (pausedFrom !== null) {
+        if (on > pausedFrom) setPause(pausedFrom, addDays(on, -1));
+        pausedFrom = null;
+      }
     }
   }
-  return map
+  if (activeFrom !== null) set(activeFrom, today, "on");
+  if (pausedFrom !== null) setPause(pausedFrom, today);
+
+  if (plan.doneOn !== null) {
+    for (const day of [...roles.keys()]) if (day > plan.doneOn) roles.delete(day);
+    resumedAfter = null;
+  }
+  return { roles, resumedAfter };
 }
 
-export function computeStreaks(
-  records: StreakRecord[],
-  today: DateString,
-  isPlanDay?: IsPlanDay,
-): StreakSummary {
-  const map = toDayMap(records, today)
-  const days = [...map.keys()].sort()
-  const isOff = (day: DateString) => isPlanDay !== undefined && !isPlanDay(day)
-  const totalStudyDays = days.filter((d) => isStudy(map.get(d) as Activity)).length
-
-  let current = 0
-  let cursor = map.has(today) ? today : addDays(today, -1)
-  for (;;) {
-    const activity = map.get(cursor)
-    if (activity === undefined) {
-      // A day with no plan bridges the gap, back to the first record at most.
-      if (days.length > 0 && cursor > days[0] && isOff(cursor)) {
-        cursor = addDays(cursor, -1)
-        continue
-      }
-      break
-    }
-    if (isStudy(activity)) current += 1
-    cursor = addDays(cursor, -1)
+export function buildStreaks(plans: StreakPlan[], today: DateString): StreakSummary {
+  const walks = plans.map((plan) => {
+    const streak: PlanStreak = { current: 0, best: 0, days: new Map(), awayDays: 0 };
+    return { id: plan.id, studied: new Set(plan.studiedDays), ...rolesOf(plan, today), streak };
+  });
+  const allStudied = new Set(walks.flatMap((w) => [...w.studied]));
+  let start = today;
+  for (const { studied, roles } of walks) {
+    for (const day of [...studied, ...roles.keys()]) if (day < start) start = day;
   }
 
-  let longest = 0
-  if (days.length > 0) {
-    const last = days[days.length - 1]
-    let run = 0
-    for (let d = days[0]; d <= last; d = addDays(d, 1)) {
-      const activity = map.get(d)
-      if (activity === undefined) {
-        if (!isOff(d)) run = 0
+  let restWeek: DateString | null = null;
+  let lastFreeze: DateString | null = null;
+
+  for (let day = start; day <= today; day = addDays(day, 1)) {
+    /** What forgives this date: decided once, when the first plan needs it. */
+    let cover: "rest" | "freeze" | "missed" | null = null;
+
+    for (const { studied, roles, streak } of walks) {
+      const role = roles.get(day);
+      let state: DayState | null = null;
+      if (studied.has(day)) {
+        state = "studied";
+        streak.current += 1;
+      } else if (role === "paused" || role === "pause_day") {
+        state = "paused";
+        // Today is not a whole day yet.
+        if (role === "paused" && day < today) streak.current = 0;
+      } else if (role === "on" && day === today) {
+        state = "open";
+      } else if (role === "on" && streak.current === 0) {
+        state = "missed";
+      } else if (role === "on") {
+        if (cover === null) {
+          if (restWeek !== startOfWeek(day)) {
+            cover = "rest";
+            restWeek = startOfWeek(day);
+          } else if (lastFreeze === null || diffDays(lastFreeze, day) >= FREEZE_EVERY_DAYS) {
+            cover = "freeze";
+            lastFreeze = day;
+          } else {
+            cover = "missed";
+          }
+        }
+        state = cover;
+        streak.current = cover === "missed" ? 0 : streak.current + 1;
       }
-      else if (isStudy(activity)) {
-        run += 1
-        longest = Math.max(longest, run)
-      }
+      if (state !== null) streak.days.set(day, state);
+      streak.best = Math.max(streak.best, streak.current);
     }
   }
 
-  const todayActivity = map.get(today)
+  for (const { resumedAfter, streak } of walks) {
+    if (resumedAfter === null) continue;
+    for (let d = resumedAfter; d < today; d = addDays(d, 1)) {
+      if (streak.days.get(d) === "paused") streak.awayDays += 1;
+    }
+  }
+
   return {
-    current,
-    longest,
-    studiedToday: todayActivity !== undefined && isStudy(todayActivity),
-    totalStudyDays,
-  }
-}
-
-export function dayStatus(
-  day: DateString,
-  today: DateString,
-  map: Map<DateString, Activity>,
-  firstDay: DateString | null,
-  isPlanDay?: IsPlanDay,
-): DayStatus {
-  const activity = map.get(day)
-  if (activity === 'video' || activity === 'quiz') return 'studied'
-  if (activity !== undefined) return activity
-  if (day > today) return 'future'
-  if (day === today) return 'today'
-  if (firstDay === null || day < firstDay) return 'empty'
-  if (isPlanDay !== undefined && !isPlanDay(day)) return 'off'
-  return 'missed'
-}
-
-/** Status of every day in a calendar month (month is 1-12), for the streak calendar UI. */
-export function monthStatuses(
-  records: StreakRecord[],
-  year: number,
-  month: number,
-  today: DateString,
-  isPlanDay?: IsPlanDay,
-): { day: DateString; status: DayStatus }[] {
-  const map = toDayMap(records, today)
-  const firstDay = [...map.keys()].sort()[0] ?? null
-  const mm = String(month).padStart(2, '0')
-  const result: { day: DateString; status: DayStatus }[] = []
-  for (let d = 1; d <= daysInMonth(year, month); d++) {
-    const day = `${year}-${mm}-${String(d).padStart(2, '0')}`
-    result.push({ day, status: dayStatus(day, today, map, firstDay, isPlanDay) })
-  }
-  return result
-}
-
-/** One streak freeze per calendar month, and never on a day that already has study activity. */
-export function canUseFreeze(
-  records: StreakRecord[],
-  day: DateString,
-): { allowed: true } | { allowed: false; reason: string } {
-  if (records.some((r) => r.day === day && isStudy(r.activity))) {
-    return { allowed: false, reason: 'You already studied that day.' }
-  }
-  const month = day.slice(0, 7)
-  if (records.some((r) => r.activity === 'freeze' && r.day.slice(0, 7) === month)) {
-    return { allowed: false, reason: 'You have already used this month’s streak freeze.' }
-  }
-  return { allowed: true }
+    plans: new Map(walks.map((w) => [w.id, w.streak])),
+    bestStreak: Math.max(0, ...walks.map((w) => w.streak.best)),
+    totalDaysStudied: allStudied.size,
+  };
 }

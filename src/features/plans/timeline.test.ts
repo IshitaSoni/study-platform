@@ -3,7 +3,6 @@ import type { ScheduleInput } from "./scheduler";
 import {
   activeDaysUsed,
   activePeriods,
-  makeIsPlanDay,
   pausedSince,
   resumeSchedule,
   type StatusChange,
@@ -48,24 +47,6 @@ describe("activeDaysUsed and pausedSince", () => {
   it("does not count today, and is not paused while active", () => {
     expect(activeDaysUsed([active("2026-12-01")], "2026-12-01")).toBe(0);
     expect(pausedSince([active("2026-12-01")])).toBeNull();
-  });
-});
-
-describe("makeIsPlanDay (missed days)", () => {
-  const changes = [active("2026-12-01"), paused("2026-12-04"), active("2026-12-10"), completed("2026-12-15")];
-  const isPlanDay = makeIsPlanDay(activePeriods(changes, "2026-12-20"));
-
-  it("only active days can be missed", () => {
-    expect(isPlanDay("2026-12-02")).toBe(true);
-    expect(isPlanDay("2026-12-12")).toBe(true);
-  });
-
-  it("paused days, finished days and days before the plan are never missed", () => {
-    expect(isPlanDay("2026-12-04")).toBe(false); // paused that day
-    expect(isPlanDay("2026-12-07")).toBe(false);
-    expect(isPlanDay("2026-12-15")).toBe(false); // finished that day
-    expect(isPlanDay("2026-12-18")).toBe(false);
-    expect(isPlanDay("2026-11-30")).toBe(false);
   });
 });
 

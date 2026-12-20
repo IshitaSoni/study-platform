@@ -4,7 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getVerifiedUser } from "@/server/db/auth";
-import { setInitialTimezone } from "@/server/db/profiles";
+import { setInitialTimezone, setTimezone } from "@/server/db/profiles";
 import { createClient } from "@/server/db/supabase-server";
 import { GENERIC_MESSAGE, signInErrorMessage } from "./messages";
 import { isValidTimeZone } from "./timezone";
@@ -66,4 +66,17 @@ export async function saveInitialTimezone(timezone: string) {
   const user = await getVerifiedUser();
   if (!parsed.success || !user) return;
   await setInitialTimezone(user.id, parsed.data);
+}
+
+/** The student asked for days to be counted in this timezone from now on. */
+export async function saveTimezone(timezone: string): Promise<{ ok: boolean }> {
+  const parsed = z.string().refine(isValidTimeZone).safeParse(timezone);
+  const user = await getVerifiedUser();
+  if (!parsed.success || !user) return { ok: false };
+  try {
+    await setTimezone(user.id, parsed.data);
+    return { ok: true };
+  } catch {
+    return { ok: false };
+  }
 }

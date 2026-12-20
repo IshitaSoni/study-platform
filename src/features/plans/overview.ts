@@ -1,4 +1,4 @@
-import { addDays, toLocalDate, type DateString } from "@/lib/dates";
+import { addDays, type DateString } from "@/lib/dates";
 import { formatDuration, formatLongDate } from "./format";
 import type { PlanStatus } from "./status";
 import type { StatusChange } from "./timeline";
@@ -173,15 +173,14 @@ export interface SummaryStats {
 export function planSummary(
   sections: { videoIds: string[] }[],
   done: ReadonlySet<string>,
-  completedAt: (string | Date)[],
-  timeZone: string,
+  completedOn: Iterable<DateString>,
 ): SummaryStats {
   const withVideos = sections.filter((s) => s.videoIds.length > 0);
   return {
     progress: planProgress(sections.flatMap((s) => s.videoIds), done),
     sectionsFinished: withVideos.filter((s) => s.videoIds.every((id) => done.has(id))).length,
     sectionsTotal: withVideos.length,
-    daysStudied: new Set(completedAt.map((at) => toLocalDate(at, timeZone))).size,
+    daysStudied: new Set(completedOn).size,
   };
 }
 

@@ -16,3 +16,10 @@ export async function setInitialTimezone(userId: string, timezone: string) {
     .eq("timezone", "UTC");
   if (error) throw new Error("Could not save the timezone.");
 }
+
+/** Changes the timezone. Days already recorded keep their date. Touches no other column. */
+export async function setTimezone(userId: string, timezone: string) {
+  const supabase = await createClient();
+  const { error } = await supabase.from("profiles").update({ timezone }).eq("id", userId);
+  if (error) throw new Error("Could not save the timezone.");
+}

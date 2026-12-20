@@ -3,7 +3,8 @@ import { rebalanceSchedule, type Schedule, type ScheduleInput } from "./schedule
 import type { PlanStatus } from "./status";
 
 /**
- * What a plan's status history means for its schedule and for streaks. Pure.
+ * What a plan's status history means for its schedule. Pure. (Streaks treat pauses by
+ * their own rules: features/streaks/streaks.ts.)
  * The history comes from plan_status_changes, oldest first, with dates in the student's
  * timezone.
  */
@@ -21,8 +22,7 @@ export interface ActivePeriod {
 
 /**
  * The periods a plan was active, up to `today`. The day a plan is paused or finished is
- * not an active day, so pausing in the evening never leaves a missed day behind.
- * The day it is resumed is an active day.
+ * not counted, so a resumed schedule picks up from that day. The day it is resumed is.
  */
 export function activePeriods(changes: StatusChange[], today: DateString): ActivePeriod[] {
   const periods: ActivePeriod[] = [];
@@ -52,14 +52,6 @@ export function activeDaysUsed(changes: StatusChange[], today: DateString): numb
 export function pausedSince(changes: StatusChange[]): DateString | null {
   const last = changes.at(-1);
   return last?.status === "paused" ? last.changedOn : null;
-}
-
-/**
- * Whether a day can count as missed: only if some plan was active on it. Days when every
- * plan was paused or finished (or there was no plan) are never missed.
- */
-export function makeIsPlanDay(periods: ActivePeriod[]): (day: DateString) => boolean {
-  return (day) => periods.some((period) => day >= period.from && day <= period.to);
 }
 
 export interface ResumeInput {

@@ -17,7 +17,8 @@ interface PlanActionsState {
   error: string;
   loading: boolean;
   saving: boolean;
-  open: (action: PlanAction) => void;
+  /** `thenNextPlan`: go to the new-plan page once the action is confirmed. */
+  open: (action: PlanAction, thenNextPlan?: boolean) => void;
   confirm: () => void;
   cancel: () => void;
 }
@@ -38,6 +39,7 @@ function usePlanActions() {
 export function PlanActionsProvider({ planId, children }: { planId: string; children: ReactNode }) {
   const router = useRouter();
   const [preview, setPreview] = useState<PlanActionsState["preview"]>(null);
+  const [nextPlan, setNextPlan] = useState(false);
   const [error, setError] = useState("");
   const [loading, startLoading] = useTransition();
   const [saving, startSaving] = useTransition();
@@ -47,8 +49,9 @@ export function PlanActionsProvider({ planId, children }: { planId: string; chil
     error,
     loading,
     saving,
-    open(action) {
+    open(action, thenNextPlan = false) {
       setError("");
+      setNextPlan(thenNextPlan);
       startLoading(async () => {
         const result = await previewPlanStatus({ planId, action });
         if (result.status === "ok") setPreview(result);
@@ -63,7 +66,8 @@ export function PlanActionsProvider({ planId, children }: { planId: string; chil
         const result = await changePlanStatus({ planId, action });
         if (result.status === "ok") {
           setPreview(null);
-          router.refresh();
+          if (nextPlan) router.push("/plans/new");
+          else router.refresh();
         } else {
           setError(result.message);
         }
@@ -145,6 +149,22 @@ export function PlanActionsPanel({ actions }: { actions: PlanAction[] }) {
         )}
       </div>
     </div>
+  );
+}
+
+/** On a complete plan: opens the Finish confirmation, then goes on to the new-plan page. */
+export function FinishAndStartNextButton() {
+  const { preview, loading, open } = usePlanActions();
+  return (
+    <Button
+      type="button"
+      size="lg"
+      disabled={loading || preview !== null}
+      onClick={() => open("finish", true)}
+      className="justify-self-start"
+    >
+      Start your next plan
+    </Button>
   );
 }
 
