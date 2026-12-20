@@ -7,8 +7,9 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { completeVideo, saveVideoPosition } from "./hub-actions";
 import { useHub } from "./hub-context";
-import { completes, shouldSavePosition, type CompletionTrigger, type PlayerMoment } from "./playback";
-import { PlayerState, loadYouTubeApi, type YTPlayer } from "./youtube-api";
+import { completes, type CompletionTrigger } from "./playback";
+import { createPositionSaver, createSafePlayer } from "./safe-player";
+import { PlayerState, loadYouTubeApi } from "./youtube-api";
 
 export interface HubLink {
   href: string;
@@ -43,27 +44,15 @@ export function HubPlayer({
   const router = useRouter();
   const { setControls, videoScale } = useHub();
   const holder = useRef<HTMLDivElement>(null);
-  const player = useRef<YTPlayer | null>(null);
-  const lastSaved = useRef(startSeconds);
+  // Kept from the first render: a page refresh brings a newer saved position, which must not
+  // rebuild the player while the student is watching.
+  const [initialStart] = useState(startSeconds);
   const done = useRef(initiallyDone);
   const [isDone, setIsDone] = useState(initiallyDone);
   const [ended, setEnded] = useState(false);
   const [playerError, setPlayerError] = useState("");
   const [message, setMessage] = useState("");
   const [completing, startCompleting] = useTransition();
-
-  const savePosition = useCallback(
-    (moment: PlayerMoment) => {
-      const current = player.current?.getCurrentTime();
-      if (current === undefined || !shouldSavePosition(moment, current, lastSaved.current)) return;
-      const seconds = Math.floor(current);
-      lastSaved.current = seconds;
-      void saveVideoPosition({ planId, videoId, seconds }).then((result) => {
-        if (result.status === "error" && result.reload) setMessage(result.message);
-      });
-    },
-    [planId, videoId],
-  );
 
   const complete = useCallback(
     (trigger: CompletionTrigger) => {
@@ -89,38 +78,48 @@ export function HubPlayer({
     let timer: ReturnType<typeof setInterval> | undefined;
     const stopTimer = () => clearInterval(timer);
 
+    // One guarded player per video: every call below goes through it.
+    const player = createSafePlayer();
+    const savePosition = createPositionSaver(player, initialStart, (seconds) => {
+      saveVideoPosition({ planId, videoId, seconds })
+        .then((result) => {
+          if (result.status === "error" && result.reload) setMessage(result.message);
+        })
+        // Offline, or the page is closing: the next save tries again.
+        .catch(() => {});
+    });
+
     loadYouTubeApi()
       .then((YT) => {
         if (cancelled || !holder.current) return;
-        player.current = new YT.Player(holder.current, {
-          videoId: youtubeId,
-          playerVars: { start: startSeconds, playsinline: 1, rel: 0 },
-          events: {
-            onReady: () => {
-              const iframe = player.current?.getIframe();
-              if (iframe) iframe.title = `YouTube video player: ${title}`;
-              // The notes read the time for "Add timestamp" and seek when a timestamp is clicked.
-              setControls({
-                currentTime: () => player.current?.getCurrentTime() ?? null,
-                seek: (seconds) => player.current?.seekTo(seconds, true),
-              });
-            },
-            onStateChange: ({ data }) => {
-              if (data === PlayerState.PLAYING) {
-                setEnded(false);
+        player.attach(
+          new YT.Player(holder.current, {
+            videoId: youtubeId,
+            playerVars: { start: initialStart, playsinline: 1, rel: 0 },
+            events: {
+              onReady: () => {
+                if (cancelled) return;
+                player.markReady();
+                player.setTitle(`YouTube video player: ${title}`);
+                // The notes read the time for "Add timestamp" and seek when a timestamp is clicked.
+                setControls({ currentTime: player.currentTime, seek: player.seek });
+              },
+              onStateChange: ({ data }) => {
+                if (cancelled) return;
                 stopTimer();
-                timer = setInterval(() => savePosition("playing"), CHECK_EVERY_MS);
-              } else {
-                stopTimer();
-              }
-              if (data === PlayerState.PAUSED) savePosition("paused");
-              if (data === PlayerState.ENDED) {
-                setEnded(true);
-                complete("ended");
-              }
+                if (data === PlayerState.PLAYING) {
+                  setEnded(false);
+                  timer = setInterval(() => savePosition("playing"), CHECK_EVERY_MS);
+                }
+                if (data === PlayerState.PAUSED) savePosition("paused");
+                if (data === PlayerState.ENDED) {
+                  setEnded(true);
+                  complete("ended");
+                }
+              },
             },
-          },
-        });
+          }),
+        );
       })
       .catch(() => {
         if (!cancelled) setPlayerError("The YouTube player could not be loaded. Use the YouTube link below instead.");
@@ -139,10 +138,9 @@ export function HubPlayer({
       window.removeEventListener("pagehide", onHide);
       savePosition("leaving");
       setControls(null);
-      player.current?.destroy();
-      player.current = null;
+      player.clear();
     };
-  }, [youtubeId, startSeconds, title, savePosition, complete, setControls]);
+  }, [planId, videoId, youtubeId, initialStart, title, complete, setControls]);
 
   return (
     <div className="grid gap-3">
