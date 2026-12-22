@@ -51,6 +51,9 @@ export function HubView({
     const v = id ? videos.get(id) : undefined;
     return id && v ? { href: watchHref(plan.id, id), title: v.title } : null;
   };
+  const currentSection = sections.find((s) => s.videoIds.includes(video.id));
+  // Shown once every video of this video's section is done (after "Mark as complete" refreshes the page).
+  const sectionFinished = currentSection !== undefined && currentSection.videoIds.every((id) => done.has(id));
   const previous = link(around.previous);
   const next = link(around.next);
   const progress = planProgress(order, done);
@@ -87,6 +90,15 @@ export function HubView({
               initiallyDone={done.has(video.id)}
               nextUnfinished={link(nextUnfinished(order, video.id, done))}
             />
+
+            {sectionFinished && (
+              <p role="status" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border-2 border-primary p-3 font-medium">
+                <span className="min-w-0 break-words">Section complete: {currentSection.name}.</span>
+                <Link href={`/plans/${plan.id}#quizzes`} className={buttonVariants()}>
+                  Take the quiz
+                </Link>
+              </p>
+            )}
 
             {/* YouTube's rules: every video links back to its YouTube page. */}
             <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">

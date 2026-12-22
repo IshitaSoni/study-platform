@@ -1,4 +1,6 @@
 import { NotesSection } from "@/features/notes/notes-section";
+import type { QuizOverview } from "@/features/quizzes/quiz-data";
+import { QuizPanel } from "@/features/quizzes/quiz-panel";
 import type { PlanDetail } from "@/server/db/plans";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
@@ -37,10 +39,13 @@ export function PlanView({
   streak,
   nextPlanGate,
   otherActivePlan,
+  quizzes,
 }: {
   detail: PlanDetail;
   today: string;
   streak: PlanStreak | null;
+  /** Null if the quiz data could not be read; the rest of the page still shows. */
+  quizzes: QuizOverview | null;
   /** Whether a new plan could be started once this one is finished. */
   nextPlanGate: StartGate;
   otherActivePlan: ActivePlanRef | null;
@@ -48,7 +53,7 @@ export function PlanView({
   const status = detail.plan.status as PlanStatus;
   const access = planAccess(status);
   return access.view === "summary" ? (
-    <PlanSummary detail={detail} nextPlanGate={nextPlanGate} />
+    <PlanSummary detail={detail} nextPlanGate={nextPlanGate} quizzes={quizzes} />
   ) : (
     <PlanActionsProvider planId={detail.plan.id}>
       <PlanOverview
@@ -58,6 +63,7 @@ export function PlanView({
         streak={streak}
         nextPlanGate={nextPlanGate}
         otherActivePlan={otherActivePlan}
+        quizzes={quizzes}
       />
     </PlanActionsProvider>
   );
@@ -70,6 +76,7 @@ function PlanOverview({
   streak,
   nextPlanGate,
   otherActivePlan,
+  quizzes,
 }: {
   detail: PlanDetail;
   access: PlanAccess;
@@ -77,6 +84,7 @@ function PlanOverview({
   streak: PlanStreak | null;
   nextPlanGate: StartGate;
   otherActivePlan: ActivePlanRef | null;
+  quizzes: QuizOverview | null;
 }) {
   const { plan, sections, completedVideoIds: done } = detail;
   const goals = toDayGoals(detail);
@@ -155,6 +163,8 @@ function PlanOverview({
         </h2>
         <SectionList sections={sections} done={done} quizDay={quizDays(goals)} />
       </section>
+
+      <Quizzes planId={plan.id} quizzes={quizzes} done={done} active={access.hub} />
 
       {access.schedule !== "none" && (
         <section aria-labelledby="days-heading" className="grid gap-3">
@@ -255,7 +265,15 @@ function TodaysGoal({
 }
 
 /** A finished plan: read-only, no hub and no actions. */
-function PlanSummary({ detail, nextPlanGate }: { detail: PlanDetail; nextPlanGate: StartGate }) {
+function PlanSummary({
+  detail,
+  nextPlanGate,
+  quizzes,
+}: {
+  detail: PlanDetail;
+  nextPlanGate: StartGate;
+  quizzes: QuizOverview | null;
+}) {
   const { plan, sections, completedVideoIds: done } = detail;
   const goals = toDayGoals(detail);
   const dates = planDates(plan.start_date, plan.duration_days, goals);
@@ -306,12 +324,7 @@ function PlanSummary({ detail, nextPlanGate }: { detail: PlanDetail; nextPlanGat
         </p>
       </section>
 
-      <section aria-labelledby="quiz-heading" className="grid gap-2">
-        <h2 id="quiz-heading" className="text-lg font-semibold">
-          Quiz results
-        </h2>
-        <p className="text-muted-foreground">Quiz results will appear here once quizzes are available.</p>
-      </section>
+      <Quizzes planId={plan.id} quizzes={quizzes} done={done} active={false} />
 
       <NotesSection planId={plan.id} count={notesCount} editable={false} />
 
@@ -323,4 +336,28 @@ function PlanSummary({ detail, nextPlanGate }: { detail: PlanDetail; nextPlanGat
       </section>
     </div>
   );
+}
+
+function Quizzes({
+  planId,
+  quizzes,
+  done,
+  active,
+}: {
+  planId: string;
+  quizzes: QuizOverview | null;
+  done: ReadonlySet<string>;
+  active: boolean;
+}) {
+  if (!quizzes) {
+    return (
+      <section id="quizzes" aria-labelledby="quizzes-heading" className="grid gap-2">
+        <h2 id="quizzes-heading" className="text-lg font-semibold">
+          Quizzes
+        </h2>
+        <p role="status">Quizzes could not be loaded. Please reload the page.</p>
+      </section>
+    );
+  }
+  return <QuizPanel planId={planId} overview={quizzes} done={done} active={active} />;
 }

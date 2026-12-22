@@ -6,6 +6,7 @@ import { HeaderLink, SiteHeader } from "@/components/site-header";
 import { brand } from "@/config/brand";
 import { studentTimeZone } from "@/features/plans/local-today";
 import { PlanView } from "@/features/plans/plan-view";
+import { loadQuizOverview } from "@/features/quizzes/quiz-data";
 import { startGateFor } from "@/features/plans/start-gate-server";
 import { loadStreaks } from "@/features/streaks/streak-data";
 import { getVerifiedUser } from "@/server/db/auth";
@@ -13,6 +14,10 @@ import { toLocalDate } from "@/lib/dates";
 import { getPlanDetail, listOtherPlans } from "@/server/db/plans";
 
 export const metadata: Metadata = { title: `Plan · ${brand.name}` };
+
+// Writing a quiz (a server action on this page) can take a while: Vercel Hobby allows at most
+// 300 seconds, and the quiz code stops itself at 240 (QUIZ_DEADLINE_MS).
+export const maxDuration = 300;
 
 type Params = Promise<{ id: string }>;
 
@@ -31,7 +36,11 @@ async function Plan({ params }: { params: Params }) {
   ]);
   if (!detail) notFound();
   const today = toLocalDate(new Date(), timeZone);
-  const streak = (await loadStreaks(user.id, today)).plans.get(id) ?? null;
+  const [streaks, quizzes] = await Promise.all([
+    loadStreaks(user.id, today),
+    loadQuizOverview(detail, detail.plan.status === "active").catch(() => null),
+  ]);
+  const streak = streaks.plans.get(id) ?? null;
   const otherActive = others.find((p) => p.status === "active");
   return (
     <PlanView
@@ -40,6 +49,7 @@ async function Plan({ params }: { params: Params }) {
       streak={streak}
       nextPlanGate={nextPlanGate}
       otherActivePlan={otherActive ? { id: otherActive.id, subject: otherActive.subject } : null}
+      quizzes={quizzes}
     />
   );
 }
