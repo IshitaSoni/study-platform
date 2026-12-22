@@ -29,14 +29,3 @@ export const planInputSchema = z.object({
 });
 
 export type PlanInput = z.infer<typeof planInputSchema>;
-
-const LEVEL_WORDS: Record<PlanLevel, string> = {
-  beginner: "for beginners",
-  intermediate: "intermediate",
-  advanced: "advanced",
-};
-
-/** The YouTube search for a plan. Playlists only, so words that signal a whole course help. */
-export function searchQuery(input: Pick<PlanInput, "subject" | "level">): string {
-  return `${input.subject} ${LEVEL_WORDS[input.level]} full course`;
-}

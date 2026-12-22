@@ -8,8 +8,11 @@ export type Tier = 'free' | 'paid'
 
 export const FREE_LIMITS = {
   activePlans: 1,
-  onDemandQuizzesPerWeek: 3,
 } as const
+
+// Quizzes (3 a week, section-end included) are limited in the database only:
+// private.quizzes_per_week() in supabase/migrations/20261222090000_quiz_rules.sql, read by the
+// app through quiz_allowance().
 
 /**
  * Saved plans per student (active + paused; completed plans do not count), for every
@@ -71,19 +74,5 @@ export function canStartPlan(tier: Tier, activePlanCount: number): LimitCheck {
   return {
     allowed: false,
     reason: `Free accounts can have ${FREE_LIMITS.activePlans} active plan at a time. Finish or archive your current plan to start a new one.`,
-  }
-}
-
-/** Remaining extra quizzes this week (Monday to Sunday). Infinity for paid accounts. */
-export function onDemandQuizzesRemaining(tier: Tier, usedThisWeek: number): number {
-  if (tier === 'paid') return Number.POSITIVE_INFINITY
-  return Math.max(0, FREE_LIMITS.onDemandQuizzesPerWeek - usedThisWeek)
-}
-
-export function canTakeOnDemandQuiz(tier: Tier, usedThisWeek: number): LimitCheck {
-  if (onDemandQuizzesRemaining(tier, usedThisWeek) > 0) return { allowed: true }
-  return {
-    allowed: false,
-    reason: `Free accounts get ${FREE_LIMITS.onDemandQuizzesPerWeek} extra quizzes a week. Your section-end quizzes are still included.`,
   }
 }

@@ -1,18 +1,16 @@
 "use server";
 
 import { getProviderFromEnv, logAiFailure } from "@/server/ai";
-import { DAILY_CAPS, getUsageLimiter, withDailyCap } from "@/server/ai/usage";
+import { withUsageCaps } from "@/server/ai/usage";
 import { getCache } from "@/server/cache";
 import { getVerifiedUser } from "@/server/db/auth";
+import { consumeUsage, dbUsageCounter } from "@/server/db/usage";
+import { getCachedSearch, saveSearch } from "@/server/db/youtube-search-cache";
 import { fetchPlaylist, searchPlaylists } from "@/server/youtube/client";
 import { planInputSchema, type PlanInput } from "./input";
 import type { ActivePlanRef } from "./start-gate";
-import {
-  SIGNED_OUT_MESSAGE,
-  SUGGESTION_LIMIT_MESSAGE,
-  SetupError,
-  planErrorMessage,
-} from "./messages";
+import { SIGNED_OUT_MESSAGE, SetupError, planErrorMessage } from "./messages";
+import { searchBySubject } from "./search";
 import { startGateFor } from "./start-gate-server";
 import { suggestPlaylists, type Suggestion } from "./suggest";
 
@@ -49,11 +47,10 @@ export async function suggestPlaylistsAction(
   });
   if (!parsed.success) return { status: "error", message: parsed.error.issues[0].message };
 
-  const limiter = getUsageLimiter();
-  const turn = await limiter.consume(`suggest:${user.id}`, DAILY_CAPS.planSuggestions);
-  if (!turn.allowed) return { status: "error", message: SUGGESTION_LIMIT_MESSAGE };
-
   try {
+    // Every suggestion request counts (10 a day per student), cached search or not.
+    await consumeUsage("plan_search");
+
     const youtubeKey = process.env.YOUTUBE_API_KEY;
     if (!youtubeKey) throw new SetupError("YOUTUBE_API_KEY is not set");
 
@@ -69,9 +66,14 @@ export async function suggestPlaylistsAction(
     const cache = getCache();
     const suggestions = await suggestPlaylists(
       {
-        search: (query) => searchPlaylists(query, { apiKey: youtubeKey, cache }),
+        search: (subject) =>
+          searchBySubject(subject, {
+            cache: { get: getCachedSearch, set: saveSearch },
+            countSearch: () => consumeUsage("youtube_search"),
+            search: (query, maxResults) => searchPlaylists(query, { apiKey: youtubeKey }, maxResults),
+          }),
         loadPlaylist: (id) => fetchPlaylist(id, { apiKey: youtubeKey, cache }),
-        provider: withDailyCap(provider, limiter, user.id),
+        provider: withUsageCaps(provider, dbUsageCounter),
         cache,
       },
       parsed.data,

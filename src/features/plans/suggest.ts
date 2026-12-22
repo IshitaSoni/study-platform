@@ -3,7 +3,7 @@ import { generateValidated, type LlmProvider } from "@/server/ai";
 import { rankPlaylistsPrompt } from "@/server/ai/prompts";
 import { rankSchema } from "@/server/ai/schemas";
 import type { Cache, PlaylistData, PlaylistSearchResult } from "@/server/youtube/client";
-import { searchQuery, type PlanInput } from "./input";
+import type { PlanInput } from "./input";
 import { playlistScore } from "./rank";
 import { studyBudgetSeconds } from "./scheduler";
 
@@ -29,8 +29,8 @@ export const suggestionSchema = z.object({
 export type Suggestion = z.infer<typeof suggestionSchema>;
 
 export interface SuggestDeps {
-  /** YouTube playlist search (cached by the client). */
-  search(query: string): Promise<PlaylistSearchResult[]>;
+  /** Playlist search by subject only (see search.ts; shared cache in the database). */
+  search(subject: string): Promise<PlaylistSearchResult[]>;
   /** Full playlist with durations and statistics (cached by the client). */
   loadPlaylist(playlistId: string): Promise<PlaylistData>;
   provider: LlmProvider;
@@ -86,7 +86,7 @@ export async function suggestPlaylists(
     }
   }
 
-  const found = await deps.search(searchQuery(input));
+  const found = await deps.search(input.subject);
   const ids = [...new Set(found.map((item) => item.id))].slice(0, MAX_CANDIDATES);
   if (ids.length === 0) return [];
 
