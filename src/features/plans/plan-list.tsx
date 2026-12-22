@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { buttonVariants } from "@/components/ui/button";
+import { buttonVariants, wrappingButton } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { Tables } from "@/server/db/types";
 import type { ActiveCard } from "./active-card";
@@ -74,9 +74,9 @@ function ActiveCardBody({ card }: { card: ActiveCard }) {
       </div>
       <Link
         href={card.href}
-        className={`${buttonVariants({ size: "lg" })} h-auto min-h-9 max-w-full justify-self-start py-2 text-left whitespace-normal`}
+        className={`${buttonVariants({ size: "lg" })} ${wrappingButton} justify-self-start`}
       >
-        Continue: {card.title}
+        <span className="min-w-0 break-words">Continue: {card.title}</span>
       </Link>
     </div>
   );

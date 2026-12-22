@@ -4,7 +4,7 @@ import { CircleCheck } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants, wrappingButton } from "@/components/ui/button";
 import { completeVideo, saveVideoPosition } from "./hub-actions";
 import { useHub } from "./hub-context";
 import { completes, type CompletionTrigger } from "./playback";
@@ -146,7 +146,7 @@ export function HubPlayer({
     <div className="grid gap-3">
       {/* The divider below sets the video's width; its height follows the 16:9 frame. */}
       <div
-        className="relative mx-auto aspect-video w-full overflow-hidden rounded-xl bg-black"
+        className="relative mx-auto aspect-video w-full max-w-full overflow-hidden rounded-xl bg-black"
         style={{ width: `${videoScale}%` }}
       >
         {/* The IFrame API replaces this element with YouTube's embed. */}
@@ -182,8 +182,8 @@ export function HubPlayer({
           <div className="grid gap-2 rounded-xl border-2 border-primary p-4">
             <p className="font-medium">You reached the end of this video.</p>
             {nextUnfinished ? (
-              <Link href={nextUnfinished.href} className={buttonVariants({ className: "justify-self-start" })}>
-                Next video: {nextUnfinished.title}
+              <Link href={nextUnfinished.href} className={`${buttonVariants()} ${wrappingButton} justify-self-start`}>
+                <span className="min-w-0 break-words">Next video: {nextUnfinished.title}</span>
               </Link>
             ) : (
               <p>Every video in this plan is done.</p>

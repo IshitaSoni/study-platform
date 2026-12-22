@@ -54,4 +54,13 @@ function Button({
   )
 }
 
-export { Button, buttonVariants }
+/**
+ * Extra classes for a button whose label includes long text (a video title, a timezone):
+ * it wraps over several lines instead of pushing past the screen. Put the label in a
+ * <span className="min-w-0 break-words">, because flex items do not shrink below their
+ * longest word otherwise.
+ */
+// `!` because the button's own `h-*` and `whitespace-nowrap` would otherwise win in the stylesheet.
+const wrappingButton = "h-auto! min-h-9 max-w-full py-2 text-left whitespace-normal!"
+
+export { Button, buttonVariants, wrappingButton }
