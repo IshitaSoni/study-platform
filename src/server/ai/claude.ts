@@ -15,6 +15,8 @@ const DEFAULT_MAX_TOKENS = 4096
 interface ClaudeResponse {
   content?: { type: string; text?: string }[]
   error?: { type?: string; message?: string }
+  usage?: { input_tokens?: number; output_tokens?: number }
+  model?: string
 }
 
 export function createClaudeProvider(options: ClaudeOptions): LlmProvider {
@@ -40,12 +42,26 @@ export function createClaudeProvider(options: ClaudeOptions): LlmProvider {
             system: request.system,
             messages: [{ role: 'user', content: request.user }],
           }),
+          signal: request.signal,
         })
       } catch {
+        if (request.signal?.aborted) {
+          throw new AiProviderError('Claude call stopped at the deadline', undefined, { provider: 'claude', category: 'timeout' })
+        }
         throw new AiProviderError('Claude could not be reached', undefined, { provider: 'claude', category: 'network' })
       }
 
       const data = (await response.json().catch(() => ({}))) as ClaudeResponse
+      if (request.signal?.aborted) {
+        throw new AiProviderError('Claude call stopped at the deadline', undefined, { provider: 'claude', category: 'timeout' })
+      }
+      if (response.ok && data.usage) {
+        request.onUsage?.({
+          inputTokens: data.usage.input_tokens ?? 0,
+          outputTokens: data.usage.output_tokens ?? 0,
+          model: typeof data.model === 'string' ? data.model : null,
+        })
+      }
       if (!response.ok) {
         const detail = data.error?.message ? `: ${data.error.message.slice(0, 200)}` : ''
         throw new AiProviderError(`Claude request failed (status ${response.status})${detail}`, response.status, {

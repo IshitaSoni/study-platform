@@ -1,75 +1,65 @@
 import { AiProviderError, type LlmProvider, type LlmRequest } from './types'
 
 /**
- * Per-student daily caps, so free-tier limits and costs cannot run away.
- *
- * The limiter sits behind an interface. The in-memory version below is for development only:
- * it resets on restart and each server instance counts separately. Before deployment, add an
- * Upstash Redis implementation of UsageLimiter (see docs/PROGRESS.md).
+ * Usage caps. The counting happens in Postgres (consume_usage, migration 20261222090000),
+ * shared by every server instance; the limits are named settings there. This file holds the
+ * provider wrapper and the error types, so they can be tested without a database.
  */
 
-export interface UsageLimiter {
-  /** Counts one use against `limit` for today (UTC). Does not count a refused use. */
-  consume(key: string, limit: number): Promise<{ allowed: boolean; remaining: number }>
-}
+export type UsageKind = 'ai_call' | 'plan_search' | 'youtube_search'
 
-export const DAILY_CAPS = {
-  /** Calls to the language model, retries included. */
-  aiCalls: 30,
-  /** Playlist searches (each can cost YouTube quota). */
-  planSuggestions: 10,
-} as const
+/** AI001: the student's daily calls. AI002: today's calls for everyone. AI003: this month's. */
+export type AiCapCode = 'AI001' | 'AI002' | 'AI003'
+/** YT001: the student's daily searches. YT002: today's YouTube searches for everyone. */
+export type SearchCapCode = 'YT001' | 'YT002'
 
-export class MemoryUsageLimiter implements UsageLimiter {
-  private counts = new Map<string, number>()
-
-  constructor(private readonly now: () => number = Date.now) {}
-
-  async consume(key: string, limit: number): Promise<{ allowed: boolean; remaining: number }> {
-    const day = new Date(this.now()).toISOString().slice(0, 10)
-    for (const stored of this.counts.keys()) {
-      if (!stored.startsWith(day)) this.counts.delete(stored)
-    }
-    const slot = `${day}:${key}`
-    const used = this.counts.get(slot) ?? 0
-    if (used >= limit) return { allowed: false, remaining: 0 }
-    this.counts.set(slot, used + 1)
-    return { allowed: true, remaining: limit - used - 1 }
-  }
-}
-
-/** The student has used today's allowance. */
+/** An AI cap was reached; nothing was sent to the provider. */
 export class AiCapError extends Error {
-  constructor() {
-    super('Daily AI limit reached')
+  constructor(readonly code: AiCapCode = 'AI001') {
+    super(`AI limit reached (${code})`)
     this.name = 'AiCapError'
   }
 }
 
-/** Wraps a provider so every model call counts against the student's daily cap. */
-export function withDailyCap(
-  provider: LlmProvider,
-  limiter: UsageLimiter,
-  userId: string,
-  limit: number = DAILY_CAPS.aiCalls,
-): LlmProvider {
+/** A playlist-search cap was reached; YouTube was not called. */
+export class SearchCapError extends Error {
+  constructor(readonly code: SearchCapCode) {
+    super(`Search limit reached (${code})`)
+    this.name = 'SearchCapError'
+  }
+}
+
+export interface UsageCounter {
+  /** Counts one use, or throws AiCapError / SearchCapError. Returns the counted row's id. */
+  consume(kind: UsageKind): Promise<number>
+  /** Stops one AI call from counting. Only for HTTP 402 (prepaid balance empty). */
+  refundAiCall(id: number): Promise<void>
+}
+
+/** A new quiz needs up to 4 calls: the draft and the review, each with one retry. */
+export const AI_CALLS_PER_QUIZ = 4
+
+/**
+ * Counts every model call (retries included) before it is made. A call the provider refuses
+ * with HTTP 402 is given back, so an empty balance never uses up anyone's calls.
+ */
+export function withUsageCaps(provider: LlmProvider, counter: UsageCounter): LlmProvider {
   return {
     name: provider.name,
     async generate(request: LlmRequest): Promise<string> {
-      const result = await limiter.consume(`ai:${userId}`, limit)
-      if (!result.allowed) throw new AiCapError()
-      return provider.generate(request)
+      const id = await counter.consume('ai_call')
+      try {
+        return await provider.generate(request)
+      } catch (error) {
+        if (error instanceof AiProviderError && error.category === 'balance') {
+          // The refund failing must not hide the 402 from the student.
+          await counter.refundAiCall(id).catch(() => undefined)
+        }
+        throw error
+      }
     },
   }
 }
 
 // Re-exported so callers can tell a provider failure from a cap.
 export { AiProviderError }
-
-const holder = globalThis as { __studyUsageLimiter?: UsageLimiter }
-
-/** One limiter per server process (kept across hot reloads in development). */
-export function getUsageLimiter(): UsageLimiter {
-  holder.__studyUsageLimiter ??= new MemoryUsageLimiter()
-  return holder.__studyUsageLimiter
-}
