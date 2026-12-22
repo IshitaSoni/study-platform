@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useSyncExternalStore, useTransition } from "react";
-import { Button } from "@/components/ui/button";
+import { Button, wrappingButton } from "@/components/ui/button";
 import { saveTimezone } from "./actions";
 import { deviceTimeZone, sameTimeZone } from "./timezone";
 
@@ -30,8 +30,10 @@ export function TimezoneNote({ timeZone }: { timeZone: string }) {
     <div className="grid justify-items-start gap-2 text-sm">
       <p>Days are counted in {timeZone.replaceAll("_", " ")}.</p>
       {device && !sameTimeZone(device, timeZone) && (
-        <Button type="button" variant="outline" size="lg" disabled={saving} onClick={change}>
-          {saving ? "Saving…" : `Use this device's timezone (${device.replaceAll("_", " ")})`}
+        <Button type="button" variant="outline" size="lg" disabled={saving} onClick={change} className={wrappingButton}>
+          <span className="min-w-0 break-words">
+            {saving ? "Saving…" : `Use this device's timezone (${device.replaceAll("_", " ")})`}
+          </span>
         </Button>
       )}
       <p role="alert" className="text-destructive empty:hidden">

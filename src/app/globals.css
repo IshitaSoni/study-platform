@@ -129,6 +129,16 @@
   html {
     @apply font-sans;
   }
+  /*
+   * Grid children may shrink below their content. Without this, a grid with no column
+   * template (most of our vertical stacks) sizes its column to the widest unbreakable
+   * content inside it (a long title, a button label, a line of code) and the whole page
+   * scrolls sideways on phones. This is what `min-w-0` does, once for every grid; :where()
+   * keeps it at zero specificity, so a class on an element still wins.
+   */
+  :where(.grid, .inline-grid) > * {
+    min-width: 0;
+  }
 }
 /* Notes: the editor in the hub and read-only notes on the plan page share these styles. */
 .note-content {

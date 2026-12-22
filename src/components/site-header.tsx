@@ -13,11 +13,11 @@ export function SiteHeader({ children, homeHref = "/dashboard" }: { children?: R
       <div className="mx-auto flex max-w-3xl items-center justify-between gap-4 px-4 py-3">
         <Link
           href={homeHref}
-          className="rounded text-lg font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="min-w-0 rounded text-lg font-semibold break-words outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         >
           {brand.name}
         </Link>
-        <nav>{children}</nav>
+        <nav className="shrink-0">{children}</nav>
       </div>
     </header>
   );
