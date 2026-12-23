@@ -19,7 +19,7 @@
 ## Before deployment (do not skip)
 
 - **Follow `docs/deploy.md`** (Vercel project, environment variables, Supabase Auth URLs, Google key restrictions, keep-alive secret, smoke test).
-- **Backups:** the Supabase free plan has none. Choose an option (step 8 review) before real students' notes are stored.
+- **Backups:** chosen option 1 (weekly encrypted dump, 4 weeks). Do `docs/deploy.md` section 8.1 and 8.2, then the workflow is built; run the restore test (8.4) once.
 - **Custom SMTP for sign-in emails** before inviting students (Supabase's built-in sender is for testing only).
 
 - **Set a Google Cloud billing alert at about $16 a month** on the project that owns the Gemini key, and re-measure the cost per call when the model changes (`docs/ai-budget.md`).

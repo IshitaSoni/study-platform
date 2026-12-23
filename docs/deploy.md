@@ -126,7 +126,106 @@ Use a test account, not a student's.
 13. On a phone, the hub and the dashboard fit the screen.
 14. Vercel → the project → **Logs**: no errors, and no emails, note text or keys in any line.
 
-## Backups
+## 8. Weekly encrypted backup (chosen: option 1)
 
-Not set up yet: the free plan has no backups. See the options proposed in the step 8 review;
-nothing is built until you choose. Never commit a database dump to git.
+The workflow is **not built yet**; these are the steps you do first. Rules: a dedicated
+read-only database role (never the main `postgres` password), encryption with an `age` public
+key kept in the repo while only you hold the private key, 4 weeks retention, no dump ever in
+git, and a restore test into a throwaway project.
+
+Checked on the hosted project on 2026-12-23 (read-only query): `postgres` has CREATEROLE and
+BYPASSRLS, is an admin member of `pg_read_all_data`, and can grant `SELECT` on `auth.users`. So
+the role below can be created from the SQL editor. Supabase's docs do not state this directly,
+so the step 8.1 checks confirm it.
+
+### 8.1 Create the read-only backup role
+
+1. Make a long random password (for example 40 characters from your password manager, letters
+   and digits only, so it needs no URL encoding). Keep it in your password manager.
+2. Supabase → **SQL Editor**, run (paste the password where shown; do not save this snippet):
+
+   ```sql
+   create role backup_reader with login password '<the password>'
+     bypassrls          -- reads every row; row-level security would otherwise hide them
+     nocreatedb nocreaterole noreplication
+     connection limit 2;
+   grant pg_read_all_data to backup_reader;           -- SELECT on every table, no writes
+   alter role backup_reader set default_transaction_read_only = on;
+   alter role backup_reader set statement_timeout = '15min';
+   ```
+
+3. Check it (all should be as shown):
+
+   ```sql
+   select has_table_privilege('backup_reader', 'public.notes', 'select')   as reads_notes,      -- true
+          has_table_privilege('backup_reader', 'auth.users', 'select')     as reads_users,      -- true
+          has_table_privilege('backup_reader', 'public.notes', 'insert')   as writes_notes,     -- false
+          has_table_privilege('backup_reader', 'public.notes', 'delete')   as deletes_notes,    -- false
+          (select rolbypassrls from pg_roles where rolname = 'backup_reader') as bypasses_rls; -- true
+   ```
+
+4. Supabase → **Connect** → **Session pooler** (port 5432; GitHub's runners have IPv4 only, and the
+   direct connection is IPv6 on the free plan). Copy that connection string and change the user
+   from `postgres.<project-ref>` to `backup_reader.<project-ref>` and the password to the new one.
+   Add `?sslmode=require` at the end. Do not use the transaction pooler (port 6543).
+5. GitHub → repository → **Settings → Secrets and variables → Actions → New repository secret**:
+   name `BACKUP_DATABASE_URL`, value the string from step 4.
+
+To revoke it at any time: `drop role backup_reader;` (and delete the secret). If the secret may
+have leaked: `alter role backup_reader with password '<new>';` and update the secret.
+
+### 8.2 Create the encryption keys (on your own computer)
+
+1. Install age: `winget install FiloSottile.age` (Windows) or see https://github.com/FiloSottile/age.
+2. Make the key pair, outside the repository folder:
+
+   ```
+   age-keygen -o study-platform-backup.key
+   ```
+
+   It prints `Public key: age1...`. The file holds the **private** key.
+3. Keep the private key file **only** in your password manager (as an attachment) and one
+   offline copy (for example a USB stick kept at home). Never put it in the repository, in a
+   GitHub secret, in Vercel, or in a chat. Without it no backup can be opened, by anyone
+   including you.
+4. Send me only the public key line (`age1...`). The workflow will keep it in
+   `backup/age-recipient.txt`; a public key cannot decrypt anything.
+
+### 8.3 What the workflow will do (after your go)
+
+- Weekly (and on demand), on a GitHub runner: install the PostgreSQL 17 client, run `pg_dump`
+  as `backup_reader` for the `public` and `private` schemas (schema and data) and the data of
+  `auth.users` and `auth.identities` only. Sessions, refresh tokens, one-time tokens and the
+  auth audit log are left out.
+- Pipe the dump straight into `age -r <public key>`, so the unencrypted dump only ever exists in
+  the runner's memory stream, never on disk and never in the log.
+- Upload the encrypted file as a workflow artifact with `retention-days: 28` (4 weeks). The
+  repository's `.gitignore` will also block `*.sql`, `*.dump` and `*.age` files.
+- Print only the file size and success or failure.
+
+Notes:
+- In a **public** repository, any signed-in GitHub user can download workflow artifacts. They
+  are encrypted, but a private repository is safer; check the repository's visibility.
+- A student's account deletion disappears from the backups within 4 weeks; say so in the privacy
+  notice.
+
+### 8.4 Restore test into a throwaway project (do once after the first backup, then every few months)
+
+1. Supabase → **New project** (free), for example "restore-test", any region. Note its database password.
+2. Apply the schema: from the repository, `pnpm exec supabase link --project-ref <test-ref>`, then
+   `pnpm db:migrate`. **Re-link to the real project afterwards**
+   (`pnpm exec supabase link --project-ref vylcwwqxpxlserhdbgbr`).
+3. Download the newest artifact (GitHub → Actions → the backup run → Artifacts) and decrypt it on
+   your computer: `age -d -i study-platform-backup.key -o restore.sql backup.sql.age`
+   (keep `restore.sql` outside the repository).
+4. Load the data into the test project, with triggers off during the load:
+
+   ```
+   psql "<test project session-pooler string>" --single-transaction -v ON_ERROR_STOP=1 \
+     -c "set session_replication_role = replica" -f restore.sql
+   ```
+
+5. Check row counts against the real project (SQL editor on both):
+   `select (select count(*) from auth.users) users, (select count(*) from public.plans) plans, (select count(*) from public.notes) notes;`
+6. **Delete the test project** (Project Settings → General → Delete project) and delete
+   `restore.sql` and the downloaded file. Record the date and result in `docs/decisions.md`.
