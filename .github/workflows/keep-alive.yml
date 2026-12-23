@@ -1,0 +1,24 @@
+# Supabase's free plan pauses a project after a week without activity. This calls the
+# site's health check every 3 days; the check makes one trivial database read.
+# Needs the repository secret HEALTH_URL, for example https://<your-site>/api/health
+name: Keep Supabase awake
+
+on:
+  schedule:
+    - cron: "17 6 */3 * *" # 06:17 UTC on days 1, 4, 7, ... of each month
+  workflow_dispatch: {}
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Call the health check
+        env:
+          HEALTH_URL: ${{ secrets.HEALTH_URL }}
+        run: |
+          if [ -z "$HEALTH_URL" ]; then echo "The HEALTH_URL secret is not set."; exit 1; fi
+          curl --fail --silent --show-error --retry 3 --retry-delay 30 --max-time 30 "$HEALTH_URL" > /dev/null
+          echo "Health check passed."
