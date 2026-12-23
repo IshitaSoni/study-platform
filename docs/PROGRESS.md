@@ -12,18 +12,19 @@
 
 - Learning hub `/plans/[id]/watch/[videoId]` (active plans only): YouTube IFrame player, course sidebar, Previous and Next, Mark as complete (also when a video ends), resume from the saved position, "Next video" offer without autoplay, notes placeholder. Database rules in migration `20261215090000_progress_rules.sql` (applied).
 - Notes in the hub: Tiptap editor below the video with autosave, timestamps, basic formatting and a draggable divider; read-only notes on paused and finished plans; Markdown export from the plan page in every status. Database rules in migration `20261217090000_notes_rules.sql` (applied).
+- Quizzes: a section's quiz opens when its videos are done; 5 AI-written questions, graded in the database, results with explanations, retakes, extra quizzes, "Report this question", 3 quizzes a week. Shared usage caps in Postgres (AI calls, playlist searches, YouTube searches) and a shared search cache. Migration `20261222090000_quiz_rules.sql` (applied), tested in `supabase/tests/quiz-rules.test.ts`. Retiring a bad quiz: `docs/quizzes.md`. Cost: `docs/ai-budget.md`.
 - Streaks: a streak per plan with an automatic weekly rest day and a freeze every 15 days (`buildStreaks` in `features/streaks/streaks.ts`), best streak and total days studied across all plans. Read-only calendar at `/streaks` for any plan, a summary on the dashboard, "Day N of T" with on track or behind on the plan page and dashboard, a message after a long pause, and a completion message with "Start your next plan". Migration `20261219090000_streak_rules.sql` (applied). Design: `docs/streak-design.md`.
 
 ## Before deployment (do not skip)
 
-- **The in-memory daily caps are for development only.** `MemoryUsageLimiter` (`src/server/ai/usage.ts`) resets whenever the server restarts and counts separately on every server instance, so on a serverless host a student can get far more than the cap. Do not rely on it in production. Add an Upstash Redis implementation of `UsageLimiter` and select it in `getUsageLimiter()`.
-- **The in-memory cache is for development only.** `src/server/cache.ts` uses `MemoryCache`, so YouTube search results (100 quota units each) and playlist data are lost on restart and not shared between instances. Add an Upstash Redis `Cache` before deployment, otherwise the 10,000 units a day of YouTube quota can run out quickly.
+- **Set a Google Cloud billing alert at about $16 a month** on the project that owns the Gemini key, and re-measure the cost per call when the model changes (`docs/ai-budget.md`).
+- **The in-memory cache is for development only** for playlist and video data (`src/server/cache.ts`, 1 to 3 quota units per playlist). Searches (100 units) are already cached in Postgres. Add an Upstash Redis `Cache` before deployment so playlist data is shared between instances.
 - Required settings (names only): `GEMINI_API_KEY`, `GEMINI_MODEL` (no built-in default, because model names retire), `YOUTUBE_API_KEY`, and for step 3 `SUPABASE_SERVICE_ROLE_KEY`.
 - When paid plans exist: replace the unique index `plans_one_active_per_user` with a tier check (for example a trigger), and add a tier column; until then everyone is treated as free.
 
 ## Next
 
-- Quizzes. **The quiz step must make the database set `quiz_attempts.taken_at`** (and the student's local day, as `progress.completed_on` does): today a student can send any time, so a quiz day could be faked. Then add quiz days to `studiedDays` in `features/streaks/history.ts`, so a quiz keeps a streak too.
+- If quizzes should keep a streak: add `quiz_attempts.taken_on` days to `studiedDays` in `features/streaks/history.ts` (the database already sets `taken_at` and `taken_on`).
 - Notes export as PDF (P1).
 - After the learning hub: require progress before a plan can be finished (for example 80% of videos done, or the end date passed), in the database as well as in `status.ts`.
 - Pasting your own playlist link (PRD 6.1) and editing a saved plan (shift days, rest days).

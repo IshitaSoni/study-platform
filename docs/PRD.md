@@ -124,7 +124,7 @@ Four core features make up the MVP; the rest are phase 2 and later. Priority: P0
 ### 6.3 Learning Streak Calendar (P0)
 
 - Monthly calendar for each plan showing studied, rest (automatic), freeze (automatic), missed, paused and upcoming days, and the current day.
-- A day counts as a streak day when the student completes at least one video or takes one quiz (the rule is configurable by the plan).
+- A day counts as a streak day when the student completes at least one video. Quizzes do not count yet.
 - Current streak per plan, best streak and total days studied across all plans, the plan day ("Day 12 of 32") and whether the student is on track.
 - To avoid punishing real life, missed days are forgiven automatically while there is a streak to protect: one rest day per Monday-Sunday week, then one freeze every 15 days. Both are shared across the student's plans and count towards the streak. Students do not plan or place them.
 - Pausing a plan for at least one whole day sets its streak back to 0, but moves its end date.
@@ -132,8 +132,12 @@ Four core features make up the MVP; the rest are phase 2 and later. Priority: P0
 
 ### 6.4 AI Quiz (P0)
 
-- Generated from the sections the student has actually completed, not the whole playlist.
-- Multiple-choice at launch; short answer and flashcards in P1.
+- Generated from the sections the student has actually completed, not the whole playlist: a quiz opens when every video in a section is done.
+- 5 multiple-choice questions, one correct answer each, with a short explanation. Inputs are the section title and the video titles and descriptions only; no student data or notes.
+- Written once per playlist section and shared by every student on it; extra quizzes are further variants of the same section.
+- Graded on the server; the right answers are shown only after submitting. Retakes are free; passing does not block the next section.
+- Only on active plans; paused and finished plans show past results.
+- Short answer and flashcards in P1.
 - Each question links back to the video and timestamp where the answer is taught.
 - Instant scoring with explanations; weak topics are flagged for revision.
 - Quiz history and score trends per subject.
@@ -161,11 +165,10 @@ Put the free limit on what costs money to run (AI generation), never on what bui
 | Active plans                         | 1 at a time                  | Unlimited    |
 | Learning hub, notes, streak calendar | Unlimited                    | Unlimited    |
 | Plan re-balancing after missed days  | Unlimited                    | Unlimited    |
-| Section-end quizzes                  | Included for the active plan | Included     |
-| Extra on-demand quizzes              | 3 per week                   | Unlimited    |
+| Quizzes (section-end included)       | 3 per week                   | Unlimited    |
 | Quizzes built from your own notes    | Not included                 | Included     |
 
-A student is never cut off mid-course: the limit applies to starting a second plan, not to finishing the first. Section quizzes are cached per playlist, so they cost little to include. These numbers are starting points to tune after the beta.
+A student is never cut off mid-course: the limit applies to starting a second plan, not to finishing the first. Every quiz a student opens counts towards the 3, section-end quizzes included; retakes are free. Quizzes are cached per playlist section, so most students reuse one already written. These numbers are starting points to tune after the beta.
 
 ## 7. How the plan engine works
 

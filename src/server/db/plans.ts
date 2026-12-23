@@ -146,7 +146,7 @@ export async function getPlanDetail(userId: string, planId: string) {
     supabase
       .from("plans")
       .select(
-        "id, subject, level, status, start_date, duration_days, daily_minutes, playlists(title, youtube_playlist_id)",
+        "id, subject, level, status, start_date, duration_days, daily_minutes, playlist_id, playlists(title, youtube_playlist_id)",
       )
       .eq("id", planId)
       .eq("user_id", userId)

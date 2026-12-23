@@ -488,7 +488,9 @@ export type Database = {
           plan_id: string
           quiz_id: string
           score: number
+          section_id: string | null
           taken_at: string
+          taken_on: string | null
           total: number
           user_id: string
         }
@@ -500,7 +502,9 @@ export type Database = {
           plan_id: string
           quiz_id: string
           score: number
+          section_id?: string | null
           taken_at?: string
+          taken_on?: string | null
           total: number
           user_id: string
         }
@@ -511,7 +515,9 @@ export type Database = {
           plan_id?: string
           quiz_id?: string
           score?: number
+          section_id?: string | null
           taken_at?: string
+          taken_on?: string | null
           total?: number
           user_id?: string
         }
@@ -530,33 +536,92 @@ export type Database = {
             referencedRelation: "quizzes"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "quiz_attempts_section_id_fkey"
+            columns: ["section_id"]
+            isOneToOne: false
+            referencedRelation: "sections"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      quiz_unlocks: {
+        Row: {
+          counts: boolean
+          plan_id: string | null
+          quiz_id: string
+          unlocked_at: string
+          user_id: string
+          week_start: string
+        }
+        ComputedFields: never
+        Insert: {
+          counts?: boolean
+          plan_id?: string | null
+          quiz_id: string
+          unlocked_at?: string
+          user_id: string
+          week_start: string
+        }
+        Update: {
+          counts?: boolean
+          plan_id?: string | null
+          quiz_id?: string
+          unlocked_at?: string
+          user_id?: string
+          week_start?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quiz_unlocks_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "plans"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "quiz_unlocks_quiz_id_fkey"
+            columns: ["quiz_id"]
+            isOneToOne: false
+            referencedRelation: "quizzes"
+            referencedColumns: ["id"]
+          },
         ]
       }
       quizzes: {
         Row: {
           created_at: string
+          generator_version: number
           id: string
           model: string
           playlist_id: string
+          retired_at: string | null
           section_key: string
           section_name: string
+          variant: number
         }
         ComputedFields: never
         Insert: {
           created_at?: string
+          generator_version?: number
           id?: string
           model: string
           playlist_id: string
+          retired_at?: string | null
           section_key: string
           section_name: string
+          variant?: number
         }
         Update: {
           created_at?: string
+          generator_version?: number
           id?: string
           model?: string
           playlist_id?: string
+          retired_at?: string | null
           section_key?: string
           section_name?: string
+          variant?: number
         }
         Relationships: [
           {
@@ -693,12 +758,89 @@ export type Database = {
           },
         ]
       }
+      youtube_searches: {
+        Row: {
+          fetched_at: string
+          query_key: string
+          results: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          fetched_at?: string
+          query_key: string
+          results: NonNullable<Json>
+        }
+        Update: {
+          fetched_at?: string
+          query_key?: string
+          results?: NonNullable<Json>
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      consume_usage: { Args: { p_kind: string }; Returns: number }
+      quiz_allowance: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          remaining: number
+          resets_on: string
+          used: number
+          weekly_limit: number
+        }[]
+      }
+      quiz_attempt_review: {
+        Args: { p_attempt: string }
+        Returns: {
+          chosen_index: number
+          correct_index: number
+          explanation: string
+          options: Json
+          question: string
+          question_id: string
+          question_position: number
+          source_video_id: string
+          timestamp_seconds: number
+        }[]
+      }
+      refund_ai_call: { Args: { p_id: number }; Returns: boolean }
+      save_quiz: {
+        Args: {
+          p_model: string
+          p_playlist: string
+          p_questions: Json
+          p_section_key: string
+          p_section_name: string
+          p_variant: number
+        }
+        Returns: string
+      }
+      submit_quiz_attempt: {
+        Args: {
+          p_answers: Json
+          p_plan: string
+          p_quiz: string
+          p_section: string
+        }
+        Returns: string
+      }
+      unlock_quiz: {
+        Args: { p_plan: string; p_quiz: string; p_section: string }
+        Returns: undefined
+      }
+      usage_status: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          ai_calls_left: number
+          ai_paused: string
+          ai_resumes_on: string
+          plan_searches_left: number
+          youtube_search_paused: boolean
+        }[]
+      }
     }
     Enums: {
       activity_type: "video" | "quiz" | "rest" | "freeze"

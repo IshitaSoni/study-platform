@@ -4,9 +4,7 @@ import {
   NEW_PLAN_WINDOW_DAYS,
   canCreateNewPlan,
   canStartPlan,
-  canTakeOnDemandQuiz,
   newPlansMessage,
-  onDemandQuizzesRemaining,
 } from './limits'
 
 describe('free tier limits', () => {
@@ -17,17 +15,6 @@ describe('free tier limits', () => {
 
   it('never limits paid accounts', () => {
     expect(canStartPlan('paid', 5).allowed).toBe(true)
-    expect(canTakeOnDemandQuiz('paid', 100).allowed).toBe(true)
-    expect(onDemandQuizzesRemaining('paid', 100)).toBe(Number.POSITIVE_INFINITY)
-  })
-
-  it('gives free accounts 3 extra quizzes a week', () => {
-    expect(onDemandQuizzesRemaining('free', 0)).toBe(3)
-    expect(onDemandQuizzesRemaining('free', 2)).toBe(1)
-    expect(onDemandQuizzesRemaining('free', 3)).toBe(0)
-    expect(onDemandQuizzesRemaining('free', 9)).toBe(0)
-    expect(canTakeOnDemandQuiz('free', 2).allowed).toBe(true)
-    expect(canTakeOnDemandQuiz('free', 3).allowed).toBe(false)
   })
 
   it('explains the block in plain words', () => {

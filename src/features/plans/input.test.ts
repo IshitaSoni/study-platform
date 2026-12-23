@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planInputSchema, searchQuery } from "./input";
+import { planInputSchema } from "./input";
 
 const valid = { subject: "Machine Learning", durationDays: "30", dailyMinutes: "90", level: "beginner" };
 
@@ -38,12 +38,5 @@ describe("planInputSchema", () => {
     const result = planInputSchema.safeParse({ ...valid, durationDays: "400" });
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error.issues[0].message).toBe("Choose 365 days or fewer.");
-  });
-});
-
-describe("searchQuery", () => {
-  it("adds the level and asks for a full course", () => {
-    expect(searchQuery({ subject: "Calculus", level: "beginner" })).toBe("Calculus for beginners full course");
-    expect(searchQuery({ subject: "Calculus", level: "advanced" })).toBe("Calculus advanced full course");
   });
 });

@@ -14,6 +14,8 @@ const DEFAULT_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta'
 interface GeminiResponse {
   candidates?: { content?: { parts?: { text?: string }[] } }[]
   promptFeedback?: { blockReason?: string }
+  usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number }
+  modelVersion?: string
   error?: { message?: string; status?: string; details?: { reason?: string }[] }
 }
 
@@ -47,12 +49,27 @@ export function createGeminiProvider(options: GeminiOptions): LlmProvider {
           method: 'POST',
           headers: { 'content-type': 'application/json', 'x-goog-api-key': options.apiKey },
           body: JSON.stringify(body),
+          signal: request.signal,
         })
       } catch {
+        if (request.signal?.aborted) {
+          throw new AiProviderError('Gemini call stopped at the deadline', undefined, { provider: 'gemini', category: 'timeout' })
+        }
         throw new AiProviderError('Gemini could not be reached', undefined, { provider: 'gemini', category: 'network' })
       }
 
       const data = (await response.json().catch(() => ({}))) as GeminiResponse
+      if (request.signal?.aborted) {
+        throw new AiProviderError('Gemini call stopped at the deadline', undefined, { provider: 'gemini', category: 'timeout' })
+      }
+      if (response.ok && data.usageMetadata) {
+        const usage = data.usageMetadata
+        request.onUsage?.({
+          inputTokens: usage.promptTokenCount ?? 0,
+          outputTokens: (usage.candidatesTokenCount ?? 0) + (usage.thoughtsTokenCount ?? 0),
+          model: typeof data.modelVersion === 'string' ? data.modelVersion : null,
+        })
+      }
       if (!response.ok) {
         const detail = data.error?.message ? `: ${data.error.message.slice(0, 200)}` : ''
         throw new AiProviderError(`Gemini request failed (status ${response.status})${detail}`, response.status, {

@@ -1,4 +1,4 @@
-import { AiOutputError, type LlmProvider } from './types'
+import { AiOutputError, type AiUsage, type LlmProvider } from './types'
 
 /** Anything with a Zod-style safeParse. A Zod schema satisfies this. */
 export interface Validator<T> {
@@ -39,6 +39,10 @@ export interface ValidatedRequest<T> {
   /** Extra attempts after the first (default 1). Each retry tells the model what was wrong. */
   retries?: number
   temperature?: number
+  /** Passed to every attempt: stops the call at a deadline. */
+  signal?: AbortSignal
+  /** Passed to every attempt: token counts only. */
+  onUsage?: (usage: AiUsage) => void
 }
 
 /** Ask the model for JSON and return only output that passed the schema. Never returns unvalidated data. */
@@ -49,7 +53,13 @@ export async function generateValidated<T>(provider: LlmProvider, request: Valid
   let lastRaw = ''
 
   for (let attempt = 0; attempt <= retries; attempt++) {
-    const raw = await provider.generate({ system: request.system, user, temperature: request.temperature })
+    const raw = await provider.generate({
+      system: request.system,
+      user,
+      temperature: request.temperature,
+      signal: request.signal,
+      onUsage: request.onUsage,
+    })
     lastRaw = raw
     try {
       const result = request.schema.safeParse(extractJson(raw))

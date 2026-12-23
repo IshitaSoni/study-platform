@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { HeaderLink, SiteHeader } from "@/components/site-header";
 import { brand } from "@/config/brand";
 import { ActivePlanNotice } from "@/features/plans/active-plan-notice";
+import { AiPausedNotice } from "@/features/plans/ai-paused-notice";
 import { PlanForm } from "@/features/plans/plan-form";
 import { startGateFor } from "@/features/plans/start-gate-server";
 import { getVerifiedUser } from "@/server/db/auth";
@@ -17,7 +18,14 @@ async function NewPlan() {
   const user = await getVerifiedUser();
   if (!user) redirect("/login");
   const [gate, timezone] = await Promise.all([startGateFor(user.id), getTimezone(user.id)]);
-  if (gate.allowed) return <PlanForm needsTimezone={timezone === "UTC"} />;
+  if (gate.allowed) {
+    return (
+      <>
+        <AiPausedNotice />
+        <PlanForm needsTimezone={timezone === "UTC"} />
+      </>
+    );
+  }
   return (
     <>
       <ActivePlanNotice plan={gate.plan} message={gate.message} />

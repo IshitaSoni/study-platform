@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { AiConfigError, AiOutputError, AiProviderError } from "@/server/ai";
-import { AiCapError } from "@/server/ai/usage";
+import { AiCapError, SearchCapError } from "@/server/ai/usage";
 import { YouTubeApiError } from "@/server/youtube/client";
-import { GENERIC_PLAN_MESSAGE, SetupError, planErrorMessage } from "./messages";
+import { GENERIC_PLAN_MESSAGE, SetupError, aiCapMessage, planErrorMessage } from "./messages";
 
 describe("planErrorMessage", () => {
   it("explains a rate limit from the AI service", () => {
@@ -55,6 +55,11 @@ describe("planErrorMessage", () => {
 
   it("explains the daily cap", () => {
     expect(planErrorMessage(new AiCapError())).toMatch(/today/);
+    expect(planErrorMessage(new AiCapError("AI002"))).toMatch(/paused for everyone until tomorrow/);
+    expect(aiCapMessage(new AiCapError("AI003"), new Date("2026-12-22T10:00:00Z"))).toMatch(/until 1 January/);
+    expect(planErrorMessage(new AiProviderError("x", 402))).toBe("AI features are paused for now. Please try again later.");
+    expect(planErrorMessage(new SearchCapError("YT001"))).toMatch(/today’s limit for playlist searches/);
+    expect(planErrorMessage(new SearchCapError("YT002"))).toMatch(/paused until tomorrow/);
   });
 
   it("explains unusable model output", () => {

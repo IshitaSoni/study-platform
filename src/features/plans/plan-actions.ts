@@ -3,9 +3,10 @@
 import { randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
 import { getProviderFromEnv, logAiFailure, type LlmProvider } from "@/server/ai";
-import { getUsageLimiter, withDailyCap } from "@/server/ai/usage";
+import { withUsageCaps } from "@/server/ai/usage";
 import { getCache } from "@/server/cache";
 import { getVerifiedUser } from "@/server/db/auth";
+import { dbUsageCounter } from "@/server/db/usage";
 import { ServiceKeyMissingError, saveCatalogue } from "@/server/db/catalogue";
 import { ActivePlanLimitError, createPlanTree } from "@/server/db/plans";
 import { fetchPlaylist, type PlaylistData } from "@/server/youtube/client";
@@ -38,9 +39,9 @@ export type CreateState = { status: "error"; message: string };
 const showSetupDetail = process.env.NODE_ENV !== "production";
 const SORRY = "Those choices do not work together. Please start again from the suggestions.";
 
-function aiProvider(userId: string): LlmProvider {
+function aiProvider(): LlmProvider {
   try {
-    return withDailyCap(getProviderFromEnv(), getUsageLimiter(), userId);
+    return withUsageCaps(getProviderFromEnv(), dbUsageCounter);
   } catch (error) {
     // Not set up: sections will be split evenly, and the preview says why.
     logAiFailure(error, "propose-sections");
@@ -89,7 +90,7 @@ async function prepare(raw: unknown): Promise<Prepared> {
   let namedByAi = request.namedByAi;
   let aiFailure: unknown;
   if (!sections) {
-    const proposed = await proposeSections(aiProvider(user.id), request.subject, playlist.videos);
+    const proposed = await proposeSections(aiProvider(), request.subject, playlist.videos);
     sections = proposed.sections;
     namedByAi = proposed.namedByAi;
     aiFailure = proposed.failure;

@@ -1,5 +1,5 @@
 import { AiConfigError, AiOutputError, AiProviderError } from "@/server/ai";
-import { AiCapError } from "@/server/ai/usage";
+import { AiCapError, SearchCapError } from "@/server/ai/usage";
 import { YouTubeApiError } from "@/server/youtube/client";
 
 /** A required environment variable is missing. The detail names variables only, never values. */
@@ -11,6 +11,28 @@ export class SetupError extends Error {
 }
 
 const NOT_AVAILABLE = "The AI service is not available right now. Please try again later.";
+
+/** HTTP 402: the prepaid AI balance is empty. */
+export const AI_PAUSED_MESSAGE = "AI features are paused for now. Please try again later.";
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** The first day of next month (UTC), as "1 January". */
+export function nextMonthStart(now: Date = new Date()): string {
+  return `1 ${MONTHS[(now.getUTCMonth() + 1) % 12]}`;
+}
+
+/** What a student sees when an AI cap is reached. */
+export function aiCapMessage(error: AiCapError, now: Date = new Date()): string {
+  switch (error.code) {
+    case "AI002":
+      return "New quizzes and plans are paused for everyone until tomorrow. Quizzes you’ve already opened still work.";
+    case "AI003":
+      return `New quizzes and plans are paused for everyone until ${nextMonthStart(now)}. Quizzes you’ve already opened still work.`;
+    default:
+      return "You’ve reached today’s limit for AI features. Try again tomorrow.";
+  }
+}
 
 /** Setting names for a provider, so a setup message points at the right variable. */
 function settingNames(provider: string | undefined) {
@@ -28,15 +50,17 @@ export function aiFailureMessage(error: unknown, showSetupDetail = false): strin
   if (error instanceof AiConfigError) {
     return showSetupDetail ? `Setup needed: ${error.message}.` : NOT_AVAILABLE;
   }
-  if (error instanceof AiCapError) {
-    return "You have reached today’s limit for AI suggestions. Please try again tomorrow.";
-  }
+  if (error instanceof AiCapError) return aiCapMessage(error);
   if (!(error instanceof AiProviderError)) return null;
 
   const names = settingNames(error.provider);
   switch (error.category) {
     case "busy":
       return "The AI service is busy right now. Please try again in a minute.";
+    case "balance":
+      return AI_PAUSED_MESSAGE;
+    case "timeout":
+      return "The AI took too long to answer. Please try again in a few minutes.";
     case "network":
       return "We could not reach the AI service. Please try again in a minute.";
     case "auth":
@@ -65,6 +89,8 @@ export const GENERIC_PLAN_MESSAGE = "Something went wrong. Please try again.";
 export const SIGNED_OUT_MESSAGE = "Please sign in again to continue.";
 export const SUGGESTION_LIMIT_MESSAGE =
   "You have reached today’s limit for playlist searches. Please try again tomorrow.";
+export const SEARCH_PAUSED_MESSAGE =
+  "Playlist search is paused until tomorrow. Subjects someone searched this week still work.";
 
 /**
  * A message that is safe to show a student. Nothing from the provider or YouTube is passed
@@ -76,6 +102,9 @@ export function planErrorMessage(error: unknown, showSetupDetail = false): strin
     return showSetupDetail
       ? `Setup needed: ${error.message}`
       : "Playlist suggestions are not available right now. Please try again later.";
+  }
+  if (error instanceof SearchCapError) {
+    return error.code === "YT002" ? SEARCH_PAUSED_MESSAGE : SUGGESTION_LIMIT_MESSAGE;
   }
   const ai = aiFailureMessage(error, showSetupDetail);
   if (ai) return ai;

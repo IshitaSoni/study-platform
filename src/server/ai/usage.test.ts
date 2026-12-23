@@ -1,46 +1,77 @@
-import { describe, expect, it } from 'vitest'
-import { AiCapError, MemoryUsageLimiter, withDailyCap } from './usage'
-import type { LlmProvider } from './types'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createGeminiProvider } from './gemini'
+import { withFailureLog } from './log'
+import { AiProviderError, classifyAiFailure, type LlmProvider } from './types'
+import { AiCapError, withUsageCaps, type UsageCounter, type UsageKind } from './usage'
 
-describe('MemoryUsageLimiter', () => {
-  it('allows up to the limit, then refuses without counting the refusal', async () => {
-    const limiter = new MemoryUsageLimiter(() => Date.parse('2026-12-07T10:00:00Z'))
-    expect(await limiter.consume('a', 2)).toEqual({ allowed: true, remaining: 1 })
-    expect(await limiter.consume('a', 2)).toEqual({ allowed: true, remaining: 0 })
-    expect(await limiter.consume('a', 2)).toEqual({ allowed: false, remaining: 0 })
-  })
+/** A counter like consume_usage: refuses past `limit` calls, and records refunds. */
+function fakeCounter(limit = Infinity) {
+  const counted: { id: number; kind: UsageKind; refunded: boolean }[] = []
+  const counter: UsageCounter = {
+    async consume(kind) {
+      if (counted.filter((c) => c.kind === kind && !c.refunded).length >= limit) throw new AiCapError('AI001')
+      counted.push({ id: counted.length + 1, kind, refunded: false })
+      return counted.length
+    },
+    async refundAiCall(id) {
+      const row = counted.find((c) => c.id === id)
+      if (row) row.refunded = true
+    },
+  }
+  return { counter, counted, live: () => counted.filter((c) => !c.refunded).length }
+}
 
-  it('counts each key separately', async () => {
-    const limiter = new MemoryUsageLimiter(() => Date.parse('2026-12-07T10:00:00Z'))
-    await limiter.consume('a', 1)
-    expect((await limiter.consume('b', 1)).allowed).toBe(true)
-  })
+const replying: LlmProvider = { name: 'fake', generate: async () => 'reply' }
 
-  it('starts again on the next UTC day', async () => {
-    let now = Date.parse('2026-12-07T23:59:00Z')
-    const limiter = new MemoryUsageLimiter(() => now)
-    await limiter.consume('a', 1)
-    expect((await limiter.consume('a', 1)).allowed).toBe(false)
-    now = Date.parse('2026-12-08T00:01:00Z')
-    expect((await limiter.consume('a', 1)).allowed).toBe(true)
-  })
-})
+describe('withUsageCaps', () => {
+  afterEach(() => vi.restoreAllMocks())
 
-describe('withDailyCap', () => {
-  const provider: LlmProvider = { name: 'fake', generate: async () => 'reply' }
-
-  it('passes calls through until the cap, then throws AiCapError', async () => {
-    const limiter = new MemoryUsageLimiter(() => Date.parse('2026-12-07T10:00:00Z'))
-    const capped = withDailyCap(provider, limiter, 'user-1', 2)
-    expect(capped.name).toBe('fake')
-    expect(await capped.generate({ system: 's', user: 'u' })).toBe('reply')
-    expect(await capped.generate({ system: 's', user: 'u' })).toBe('reply')
+  it('counts every call before it is made, and stops at the cap without calling the provider', async () => {
+    const { counter, live } = fakeCounter(2)
+    const generate = vi.fn(async () => 'reply')
+    const capped = withUsageCaps({ name: 'fake', generate }, counter)
+    await capped.generate({ system: 's', user: 'u' })
+    await capped.generate({ system: 's', user: 'u' })
     await expect(capped.generate({ system: 's', user: 'u' })).rejects.toBeInstanceOf(AiCapError)
+    expect(generate).toHaveBeenCalledTimes(2)
+    expect(live()).toBe(2)
   })
 
-  it('does not share one student’s cap with another', async () => {
-    const limiter = new MemoryUsageLimiter(() => Date.parse('2026-12-07T10:00:00Z'))
-    await withDailyCap(provider, limiter, 'user-1', 1).generate({ system: 's', user: 'u' })
-    await expect(withDailyCap(provider, limiter, 'user-2', 1).generate({ system: 's', user: 'u' })).resolves.toBe('reply')
+  it('keeps counting failed calls other than 402 (a busy provider still costs a call)', async () => {
+    const { counter, live } = fakeCounter()
+    const busy: LlmProvider = { name: 'fake', generate: async () => { throw new AiProviderError('busy', 429) } }
+    await expect(withUsageCaps(busy, counter).generate({ system: 's', user: 'u' })).rejects.toMatchObject({ category: 'busy' })
+    expect(live()).toBe(1)
+  })
+
+  it('HTTP 402 with a fake Gemini: classified as balance, refunded, logged by category only', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { counter, counted, live } = fakeCounter()
+    const fetchFn = vi.fn(async () =>
+      new Response(JSON.stringify({ error: { message: 'secret detail about billing', status: 'FAILED_PRECONDITION' } }), { status: 402 }),
+    )
+    const gemini = withFailureLog(createGeminiProvider({ apiKey: 'test-key', model: 'm', fetchFn }))
+    const error = await withUsageCaps(gemini, counter).generate({ system: 'prompt text', user: 'student input' }).catch((e) => e)
+    expect(error).toBeInstanceOf(AiProviderError)
+    expect(error.category).toBe('balance')
+    expect(counted).toHaveLength(1)
+    expect(live()).toBe(0)
+    const logged = JSON.stringify(warn.mock.calls)
+    expect(logged).toContain('"category":"balance"')
+    for (const secret of ['secret detail', 'prompt text', 'student input', 'test-key']) expect(logged).not.toContain(secret)
+  })
+
+  it('still reports the 402 if the refund itself fails', async () => {
+    const counter: UsageCounter = { consume: async () => 1, refundAiCall: async () => { throw new Error('db down') } }
+    const broke: LlmProvider = { name: 'fake', generate: async () => { throw new AiProviderError('x', 402) } }
+    await expect(withUsageCaps(broke, counter).generate({ system: 's', user: 'u' })).rejects.toMatchObject({ category: 'balance' })
+  })
+
+  it('maps 402 to balance', () => {
+    expect(classifyAiFailure(402)).toBe('balance')
+  })
+
+  it('passes replies through unchanged', async () => {
+    await expect(withUsageCaps(replying, fakeCounter().counter).generate({ system: 's', user: 'u' })).resolves.toBe('reply')
   })
 })

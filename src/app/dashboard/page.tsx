@@ -7,6 +7,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { brand } from "@/config/brand";
 import { signOut } from "@/features/auth/actions";
 import { TimezoneSync } from "@/features/auth/timezone-sync";
+import { AiPausedNotice } from "@/features/plans/ai-paused-notice";
 import { activeCardFor } from "@/features/plans/dashboard-data";
 import { studentTimeZone } from "@/features/plans/local-today";
 import { NewPlanButton } from "@/features/plans/new-plan-button";
@@ -50,6 +51,7 @@ async function Dashboard() {
         </div>
         <NewPlanButton gate={gate} />
       </div>
+      <AiPausedNotice />
       {plans.length > 0 ? (
         <>
           <DashboardStreak
