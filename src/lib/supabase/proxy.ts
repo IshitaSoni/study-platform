@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { supabaseEnv } from "./env";
 
 // Pages that need a signed-in student. Each one also checks the user itself.
-const PROTECTED_PREFIXES = ["/dashboard", "/plans"];
+const PROTECTED_PREFIXES = ["/dashboard", "/plans", "/streaks"];
 
 function isProtected(pathname: string) {
   return PROTECTED_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));

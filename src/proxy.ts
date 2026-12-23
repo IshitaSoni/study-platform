@@ -6,6 +6,6 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Everything except static files and images.
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"],
+  // Everything except static files, images, robots.txt and the health check (no session needed).
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|robots.txt|api/health|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"],
 };
