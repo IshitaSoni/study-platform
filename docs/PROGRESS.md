@@ -12,10 +12,15 @@
 
 - Learning hub `/plans/[id]/watch/[videoId]` (active plans only): YouTube IFrame player, course sidebar, Previous and Next, Mark as complete (also when a video ends), resume from the saved position, "Next video" offer without autoplay, notes placeholder. Database rules in migration `20261215090000_progress_rules.sql` (applied).
 - Notes in the hub: Tiptap editor below the video with autosave, timestamps, basic formatting and a draggable divider; read-only notes on paused and finished plans; Markdown export from the plan page in every status. Database rules in migration `20261217090000_notes_rules.sql` (applied).
+- Deploy readiness (step 8, part 1): security headers with a Content-Security-Policy that allows the YouTube player (`src/config/security-headers.ts`), noindex for the beta (robots.txt, meta tag, `X-Robots-Tag`), 404 and error pages that show no error details, `/api/health` and a GitHub Action that calls it every 3 days, `.env.example` with names only, and `docs/deploy.md`.
 - Quizzes: a section's quiz opens when its videos are done; 5 AI-written questions, graded in the database, results with explanations, retakes, extra quizzes, "Report this question", 3 quizzes a week. Shared usage caps in Postgres (AI calls, playlist searches, YouTube searches) and a shared search cache. Migration `20261222090000_quiz_rules.sql` (applied), tested in `supabase/tests/quiz-rules.test.ts`. Retiring a bad quiz: `docs/quizzes.md`. Cost: `docs/ai-budget.md`.
 - Streaks: a streak per plan with an automatic weekly rest day and a freeze every 15 days (`buildStreaks` in `features/streaks/streaks.ts`), best streak and total days studied across all plans. Read-only calendar at `/streaks` for any plan, a summary on the dashboard, "Day N of T" with on track or behind on the plan page and dashboard, a message after a long pause, and a completion message with "Start your next plan". Migration `20261219090000_streak_rules.sql` (applied). Design: `docs/streak-design.md`.
 
 ## Before deployment (do not skip)
+
+- **Follow `docs/deploy.md`** (Vercel project, environment variables, Supabase Auth URLs, Google key restrictions, keep-alive secret, smoke test).
+- **Backups:** chosen option 1 (weekly encrypted dump, 4 weeks). Do `docs/deploy.md` section 8.1 and 8.2, then the workflow is built; run the restore test (8.4) once.
+- **Custom SMTP for sign-in emails** before inviting students (Supabase's built-in sender is for testing only).
 
 - **Set a Google Cloud billing alert at about $16 a month** on the project that owns the Gemini key, and re-measure the cost per call when the model changes (`docs/ai-budget.md`).
 - **The in-memory cache is for development only** for playlist and video data (`src/server/cache.ts`, 1 to 3 quota units per playlist). Searches (100 units) are already cached in Postgres. Add an Upstash Redis `Cache` before deployment so playlist data is shared between instances.

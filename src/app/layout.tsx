@@ -16,6 +16,8 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: brand.name,
   description: brand.tagline,
+  // Beta: keep the site out of search results (also robots.txt and the X-Robots-Tag header).
+  robots: { index: false, follow: false },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
