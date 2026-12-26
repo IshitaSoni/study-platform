@@ -63,8 +63,9 @@ export function rankPlaylistsPrompt(input: {
   }
 }
 
+/** A video for the section prompt: its number in playlist order (from 1), never its id. */
 export interface SectionPromptVideo {
-  id: string
+  n: number
   title: string
   durationMin: number
 }
@@ -78,9 +79,11 @@ export function sectionPlaylistPrompt(input: {
     system:
       'You split a video course into sections for a study plan. ' +
       DATA_NOTICE +
-      ' Reply with only JSON: {"sections":[{"name":string,"videoIds":[string]}]}. Rules: ' +
-      'sections are contiguous and keep the original video order; every video id appears exactly once; ' +
-      'use only the ids provided; section names are short (under 6 words) and describe the topic, not "Part 1".',
+      ' Reply with only JSON: {"sections":[{"name":string,"firstVideo":integer}]}. Rules: ' +
+      'videos are numbered from 1 in playlist order and keep that order; each section starts at its firstVideo ' +
+      'and runs until the next section starts; the first section has firstVideo 1; firstVideo numbers strictly increase ' +
+      'and are at most the number of the last video; at most 8 sections; ' +
+      'section names are short (under 6 words) and describe the topic, not "Part 1".',
     user:
       `Subject:\n${data(clip(input.subject, PROMPT_LIMITS.subject))}\n` +
       `Aim for about ${input.targetSections} sections (between 3 and 8 if the course is long enough).\n` +

@@ -40,6 +40,42 @@ export function checkSections(videos: SectionVideo[], sections: SectionDraft[]):
   return { ok: true }
 }
 
+export interface SectionStart {
+  name: string
+  /** Number of the section's first video, counting from 1 in playlist order. */
+  firstVideo: number
+}
+
+/**
+ * Turns the AI's section starts into sections. Each section runs from its first video to the
+ * video before the next section's start. Refuses (with a reason the model can be told) when
+ * the first section does not start at video 1, the numbers do not strictly increase, or a
+ * number is past the last video.
+ */
+export function sectionsFromStarts(
+  videos: SectionVideo[],
+  starts: SectionStart[],
+): { ok: true; sections: SectionDraft[] } | { ok: false; reason: string } {
+  if (starts.length < MIN_SECTIONS || starts.length > MAX_SECTIONS) {
+    return { ok: false, reason: `use ${MIN_SECTIONS} to ${MAX_SECTIONS} sections, not ${starts.length}` }
+  }
+  if (starts[0].firstVideo !== 1) return { ok: false, reason: 'the first section must have firstVideo 1' }
+  for (let i = 1; i < starts.length; i++) {
+    if (starts[i].firstVideo <= starts[i - 1].firstVideo) {
+      return { ok: false, reason: 'firstVideo numbers must strictly increase' }
+    }
+  }
+  if (starts[starts.length - 1].firstVideo > videos.length) {
+    return { ok: false, reason: `firstVideo must be at most ${videos.length}, the number of the last video` }
+  }
+  if (starts.some((s) => s.name.trim() === '')) return { ok: false, reason: 'every section needs a name' }
+  const sections = starts.map((start, i) => {
+    const end = i + 1 < starts.length ? starts[i + 1].firstVideo - 1 : videos.length
+    return { name: start.name.trim(), videoIds: videos.slice(start.firstVideo - 1, end).map((v) => v.id) }
+  })
+  return { ok: true, sections }
+}
+
 /** Split videos into `count` contiguous sections of roughly equal duration. */
 export function fallbackSections(videos: SectionVideo[], count: number): SectionDraft[] {
   if (videos.length === 0) return []

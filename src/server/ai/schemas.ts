@@ -13,16 +13,21 @@ export const rankSchema = z.object({
   ),
 })
 
-export const sectionSchema = z.object({
+/**
+ * Sections as a name and the number of the section's first video (videos are numbered 1, 2, …
+ * in playlist order). The model never copies video ids, so it cannot reorder or drop videos;
+ * code turns the numbers into sections and checks them.
+ */
+export const sectionStartsSchema = z.object({
   sections: z
     .array(
       z.object({
-        name: z.string().min(1).max(80),
-        videoIds: z.array(z.string()).min(1),
+        name: z.string().trim().min(1).max(80),
+        firstVideo: z.number().int().min(1),
       }),
     )
     .min(1)
-    .max(12),
+    .max(8),
 })
 
 export const quizSchema = z.object({
