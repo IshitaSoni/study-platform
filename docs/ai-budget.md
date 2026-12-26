@@ -29,6 +29,11 @@ tokens**. No context-length tiers for this model. Cost of a call = input × $0.2
   the playlist's length, so very long playlists cost more.
 - Average over the five calls: **$0.0021 a call**.
 
+**Re-measured on 2026-12-26** after the section call changed to return each section's first
+video number instead of copying every video id (step 9 review): three public playlists of 141
+to 150 videos took 7,016 to 7,118 input and 221 to 227 output tokens, about **$0.0021 a call**
+(was $0.0046), in under 2 seconds. The caps below are unchanged and now have more headroom.
+
 ## How the caps follow
 
 - **Monthly, all students: 6,500 calls.** $20 ÷ cost per call. With the average ($0.0021) that

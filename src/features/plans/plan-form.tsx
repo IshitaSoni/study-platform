@@ -9,7 +9,7 @@ import { suggestPlaylistsAction, type SuggestState } from "./actions";
 import { ACTIVE_PLAN_NOTICE_ID, ActivePlanNotice } from "./active-plan-notice";
 import { LEVELS } from "./input";
 import type { LinkSummary } from "./link";
-import { LINK_PANEL_ID, LinkPanel } from "./link-panel";
+import { LINK_PANEL_ID, LinkPanel, type LinkPlanChoice } from "./link-panel";
 import { createPlan, previewPlan, type PreviewState } from "./plan-actions";
 import { PlanPreview, type PreviewChange } from "./plan-preview";
 import { SuggestionList, isPoorSearch } from "./suggestion-list";
@@ -42,10 +42,25 @@ export function PlanForm({ blocked = false, needsTimezone = false }: { blocked?:
     linkInput.current?.focus({ preventScroll: true });
   }
 
-  /** A pasted playlist the student confirmed: on to the usual preview with the settings above. */
-  function chooseLinkedPlaylist(summary: LinkSummary, linkSubject: string) {
+  /**
+   * "Show my plan" for a pasted playlist. The first press for a playlist lets the server ask
+   * the AI for sections (1 call, 2 with its one retry, each counted in Postgres first). Later
+   * presses for the same playlist send those sections back, so changing the days, minutes or
+   * level costs no AI call. If the AI could not name them, a press tries the AI again.
+   */
+  function showLinkedPlan(summary: LinkSummary, choice: LinkPlanChoice) {
+    const earlier =
+      okPreview && okPreview.request.source === "link" && okPreview.request.playlistId === summary.playlistId && okPreview.request.namedByAi
+        ? { sections: okPreview.request.sections, namedByAi: true }
+        : {};
     setChosenId(summary.playlistId);
-    showPreview({ subject: linkSubject, durationDays, dailyMinutes, level, playlistId: summary.playlistId, source: "link" });
+    showPreview({ ...choice, playlistId: summary.playlistId, source: "link", ...earlier });
+  }
+
+  /** The pasted playlist was put aside or a new link is being checked: drop its preview. */
+  function resetLinkedPlan() {
+    setPreview((current) => (current?.status === "ok" && current.request.source !== "link" ? current : null));
+    setCreateError("");
   }
 
   const highlightLink =
@@ -200,9 +215,9 @@ export function PlanForm({ blocked = false, needsTimezone = false }: { blocked?:
         inputRef={linkInput}
         highlight={highlightLink}
         blocked={blocked}
-        settings={{ durationDays, dailyMinutes, level }}
         busy={loadingPreview}
-        onUse={chooseLinkedPlaylist}
+        onShowPlan={showLinkedPlan}
+        onReset={resetLinkedPlan}
       />
 
       <div aria-live="polite">
