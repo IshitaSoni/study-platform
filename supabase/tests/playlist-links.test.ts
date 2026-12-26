@@ -203,6 +203,8 @@ describe("anonymous daily counts", () => {
     expect(await code(asStudent(student, "select * from private.daily_plan_stats"))).toBe("42501");
     expect(await code(asStudent(student, "insert into private.daily_plan_stats (day) values (current_date)"))).toBe("42501");
     expect(await code(asStudent(student, "select private.bump_daily_plan_stat('searches')"))).toBe("42501");
+    const rls = (await db.query<Row>("select relrowsecurity from pg_class where oid = 'private.daily_plan_stats'::regclass")).rows[0];
+    expect(rls.relrowsecurity).toBe(true);
   });
 
   it("reads with the query in docs/decisions.md", async () => {

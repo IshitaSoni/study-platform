@@ -68,6 +68,7 @@ create table private.daily_plan_stats (
   plans_from_search integer not null default 0,
   plans_from_link integer not null default 0
 );
+alter table private.daily_plan_stats enable row level security; -- no policies: no student access
 revoke all on private.daily_plan_stats from public, anon, authenticated;
 
 create function private.bump_daily_plan_stat(p_stat text)
