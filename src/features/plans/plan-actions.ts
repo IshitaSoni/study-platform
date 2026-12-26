@@ -10,6 +10,8 @@ import { dbUsageCounter } from "@/server/db/usage";
 import { ServiceKeyMissingError, saveCatalogue } from "@/server/db/catalogue";
 import { ActivePlanLimitError, createPlanTree } from "@/server/db/plans";
 import { fetchPlaylist, type PlaylistData } from "@/server/youtube/client";
+import { MAX_PLAYLIST_VIDEOS } from "./limits";
+import { linkErrorMessage, NO_VIDEOS_MESSAGE } from "./link";
 import { localToday } from "./local-today";
 import { buildPlan, planRows, previewData, type BuiltPlan, type PlanPreviewData } from "./build-plan";
 import { SIGNED_OUT_MESSAGE, SetupError, aiFailureMessage, planErrorMessage } from "./messages";
@@ -81,10 +83,9 @@ async function prepare(raw: unknown): Promise<Prepared> {
 
   const apiKey = process.env.YOUTUBE_API_KEY;
   if (!apiKey) throw new SetupError("YOUTUBE_API_KEY is not set");
-  const playlist = await fetchPlaylist(request.playlistId, { apiKey, cache: getCache() });
-  if (playlist.videos.length === 0) {
-    return { ok: false, message: "That playlist has no videos we can use. Please choose another." };
-  }
+  // The video limit applies to every plan, so a large playlist cannot be sent here directly.
+  const playlist = await fetchPlaylist(request.playlistId, { apiKey, cache: getCache(), maxVideos: MAX_PLAYLIST_VIDEOS });
+  if (playlist.videos.length === 0) return { ok: false, message: NO_VIDEOS_MESSAGE };
 
   let sections = request.sections;
   let namedByAi = request.namedByAi;
@@ -144,7 +145,8 @@ export async function previewPlan(raw: unknown): Promise<PreviewState> {
       ...(aiMessage ? { aiNote: aiMessage } : {}),
     };
   } catch (error) {
-    return { status: "error", message: planErrorMessage(error, showSetupDetail) };
+    // Includes "too many videos" and "private or not found", worded for the student.
+    return { status: "error", message: linkErrorMessage(error, showSetupDetail) };
   }
 }
 
@@ -178,6 +180,7 @@ export async function createPlan(raw: unknown): Promise<CreateState> {
           start_date: startDate,
           duration_days: request.durationDays,
           daily_minutes: request.dailyMinutes,
+          source: request.source,
         },
         ...rows,
       },
@@ -192,7 +195,7 @@ export async function createPlan(raw: unknown): Promise<CreateState> {
     if (error instanceof ServiceKeyMissingError) {
       return { status: "error", message: planErrorMessage(new SetupError(error.message), showSetupDetail) };
     }
-    return { status: "error", message: planErrorMessage(error, showSetupDetail) };
+    return { status: "error", message: linkErrorMessage(error, showSetupDetail) };
   }
   // Outside the try block: redirect works by throwing.
   redirect("/dashboard");

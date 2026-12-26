@@ -1,6 +1,9 @@
 import { z } from "zod";
 
 export const LEVELS = ["beginner", "intermediate", "advanced"] as const;
+
+/** Longest subject, typed or taken from a playlist title. */
+export const MAX_SUBJECT_LENGTH = 100;
 export type PlanLevel = (typeof LEVELS)[number];
 
 /** What the student types into the plan form. Validated on the server, whatever the browser did. */
@@ -13,7 +16,7 @@ export const planInputSchema = z.object({
       z
         .string()
         .min(2, "Enter a subject, for example “Machine Learning”.")
-        .max(100, "Keep the subject under 100 characters."),
+        .max(MAX_SUBJECT_LENGTH, `Keep the subject under ${MAX_SUBJECT_LENGTH} characters.`),
     ),
   durationDays: z.coerce
     .number("Enter the number of days.")

@@ -24,6 +24,8 @@ export const planRequestSchema = planInputSchema.extend({
   namedByAi: z.boolean().default(true),
   /** Indexes of sections the student left out. */
   skipped: z.array(z.number().int().min(0).max(11)).max(12).default([]),
+  /** Where the playlist came from: a search result or a pasted link. Only a label on the plan. */
+  source: z.enum(["search", "link"]).default("search"),
 });
 
 export type PlanRequest = z.infer<typeof planRequestSchema>;

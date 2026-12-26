@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { AiConfigError, AiOutputError, AiProviderError } from "@/server/ai";
 import { AiCapError, SearchCapError } from "@/server/ai/usage";
 import { YouTubeApiError } from "@/server/youtube/client";
-import { GENERIC_PLAN_MESSAGE, SetupError, aiCapMessage, planErrorMessage } from "./messages";
+import { GENERIC_PLAN_MESSAGE, SetupError, aiCapMessage, planErrorMessage, searchesLeftText } from "./messages";
 
 describe("planErrorMessage", () => {
   it("explains a rate limit from the AI service", () => {
@@ -58,7 +58,8 @@ describe("planErrorMessage", () => {
     expect(planErrorMessage(new AiCapError("AI002"))).toMatch(/paused for everyone until tomorrow/);
     expect(aiCapMessage(new AiCapError("AI003"), new Date("2026-12-22T10:00:00Z"))).toMatch(/until 1 January/);
     expect(planErrorMessage(new AiProviderError("x", 402))).toBe("AI features are paused for now. Please try again later.");
-    expect(planErrorMessage(new SearchCapError("YT001"))).toMatch(/today’s limit for playlist searches/);
+    expect(planErrorMessage(new SearchCapError("YT001"))).toMatch(/used today’s playlist searches.*paste a playlist link/);
+    expect(planErrorMessage(new SearchCapError("YT002"))).toMatch(/paste a playlist link/);
     expect(planErrorMessage(new SearchCapError("YT002"))).toMatch(/paused until tomorrow/);
   });
 
@@ -83,5 +84,16 @@ describe("planErrorMessage", () => {
       expect(planErrorMessage(error)).not.toContain(secret);
     }
     expect(planErrorMessage(new Error("x"))).toBe(GENERIC_PLAN_MESSAGE);
+  });
+});
+
+describe("searches left", () => {
+  it("says nothing until the 7th search, then counts down", () => {
+    expect(searchesLeftText(null)).toBeNull();
+    expect(searchesLeftText(9)).toBeNull();
+    expect(searchesLeftText(4)).toBeNull();
+    expect(searchesLeftText(3)).toBe("You have 3 searches left today.");
+    expect(searchesLeftText(1)).toBe("You have 1 search left today.");
+    expect(searchesLeftText(0)).toMatch(/no searches left today.*paste a playlist link/);
   });
 });

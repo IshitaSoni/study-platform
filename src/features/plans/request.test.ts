@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { planRequestSchema } from "./request";
 
 const base = {
-  playlistId: "PLabcdefghijk123",
+  playlistId: "PLabcdefghijk12345",
   subject: "Calculus",
   durationDays: 30,
   dailyMinutes: 60,
@@ -15,6 +15,11 @@ describe("planRequestSchema", () => {
     expect(parsed.sections).toBeUndefined();
     expect(parsed.skipped).toEqual([]);
     expect(parsed.namedByAi).toBe(true);
+    expect(parsed.source).toBe("search");
+  });
+
+  it("records a pasted link as the source", () => {
+    expect(planRequestSchema.parse({ ...base, source: "link" }).source).toBe("link");
   });
 
   it("accepts sections sent back with skipped indexes", () => {
@@ -37,6 +42,9 @@ describe("planRequestSchema", () => {
     ["a negative skipped index", { skipped: [-1] }],
     ["a fractional skipped index", { skipped: [1.5] }],
     ["days out of range", { durationDays: 400 }],
+    ["an unknown source", { source: "upload" }],
+    ["a Mix", { playlistId: "RDdQw4w9WgXcQ" }],
+    ["Liked videos", { playlistId: "LL" }],
   ])("rejects %s", (_name, change) => {
     expect(planRequestSchema.safeParse({ ...base, ...change }).success).toBe(false);
   });

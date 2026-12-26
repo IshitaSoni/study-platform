@@ -3,7 +3,16 @@
 import { Button } from "@/components/ui/button";
 import { formatDuration, playlistUrl } from "./format";
 import type { PlanInput } from "./input";
+import { searchesLeftText } from "./messages";
 import type { Suggestion } from "./suggest";
+
+/** Fewer results than this, or a best match under POOR_MATCH_SCORE, counts as a poor search. */
+export const FEW_RESULTS = 3;
+export const POOR_MATCH_SCORE = 50;
+
+export function isPoorSearch(suggestions: Suggestion[]): boolean {
+  return suggestions.length < FEW_RESULTS || Math.max(...suggestions.map((s) => s.score)) < POOR_MATCH_SCORE;
+}
 
 const LEVEL_FIT_TEXT = {
   good: "Matches your level",
@@ -16,24 +25,44 @@ export function SuggestionList({
   suggestions,
   chosenId,
   busy,
+  searchesLeft,
   onChoose,
+  onPasteLink,
 }: {
   input: PlanInput;
   suggestions: Suggestion[];
   chosenId: string | null;
   busy: boolean;
+  searchesLeft: number | null;
   onChoose: (playlistId: string) => void;
+  /** Moves focus to the paste-a-link box. */
+  onPasteLink: () => void;
 }) {
+  const left = searchesLeftText(searchesLeft);
+  const pasteButton = (label: string) => (
+    <Button type="button" variant="outline" onClick={onPasteLink}>
+      {label}
+    </Button>
+  );
+
   if (suggestions.length === 0) {
     return (
-      <p role="status" className="rounded-xl border border-dashed p-6 text-center">
-        We could not find a good playlist for “{input.subject}”. Try a different or broader subject.
-      </p>
+      <div role="status" className="grid justify-items-center gap-3 rounded-xl border-2 border-dashed border-primary p-6 text-center">
+        <p>We could not find a good playlist for “{input.subject}”. Try different words, or paste a playlist link.</p>
+        {pasteButton("Paste a playlist link")}
+        {left && <p className="text-sm">{left}</p>}
+      </div>
     );
   }
 
   return (
     <section aria-labelledby="suggestions-heading" className="grid gap-3 text-left">
+      {isPoorSearch(suggestions) && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-dashed border-primary p-4">
+          <p className="font-medium">Can’t find it? Paste a playlist link</p>
+          {pasteButton("Paste a link")}
+        </div>
+      )}
       <h2 id="suggestions-heading" className="text-lg font-semibold">
         Suggested playlists for {input.subject}
       </h2>
@@ -82,6 +111,15 @@ export function SuggestionList({
           </li>
         ))}
       </ol>
+      <div className="flex flex-wrap items-center gap-3">
+        <p>Not what you wanted? Try different words, or paste a playlist link.</p>
+        {pasteButton("Paste a playlist link")}
+      </div>
+      {left && (
+        <p role="status" className="text-sm font-medium">
+          {left}
+        </p>
+      )}
     </section>
   );
 }

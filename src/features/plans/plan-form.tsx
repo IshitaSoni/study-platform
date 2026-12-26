@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
+import { useActionState, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -8,9 +8,11 @@ import { useInitialTimezone } from "@/features/auth/timezone-sync";
 import { suggestPlaylistsAction, type SuggestState } from "./actions";
 import { ACTIVE_PLAN_NOTICE_ID, ActivePlanNotice } from "./active-plan-notice";
 import { LEVELS } from "./input";
+import type { LinkSummary } from "./link";
+import { LINK_PANEL_ID, LinkPanel } from "./link-panel";
 import { createPlan, previewPlan, type PreviewState } from "./plan-actions";
 import { PlanPreview, type PreviewChange } from "./plan-preview";
-import { SuggestionList } from "./suggestion-list";
+import { SuggestionList, isPoorSearch } from "./suggestion-list";
 
 const idle: SuggestState = { status: "idle" };
 
@@ -33,6 +35,24 @@ export function PlanForm({ blocked = false, needsTimezone = false }: { blocked?:
   const [createError, setCreateError] = useState("");
 
   const okPreview = preview?.status === "ok" ? preview : null;
+  const linkInput = useRef<HTMLInputElement>(null);
+
+  function focusLink() {
+    document.getElementById(LINK_PANEL_ID)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    linkInput.current?.focus({ preventScroll: true });
+  }
+
+  /** A pasted playlist the student confirmed: on to the usual preview with the settings above. */
+  function chooseLinkedPlaylist(summary: LinkSummary, linkSubject: string) {
+    setChosenId(summary.playlistId);
+    showPreview({ subject: linkSubject, durationDays, dailyMinutes, level, playlistId: summary.playlistId, source: "link" });
+  }
+
+  const highlightLink =
+    !pending &&
+    ((state.status === "error" && state.pointToLink === true) ||
+      (state.status === "ok" && (state.suggestions.length === 0 || isPoorSearch(state.suggestions))) ||
+      (state.status === "ok" && state.searchesLeft === 0));
 
   function showPreview(request: Record<string, unknown>) {
     setCreateError("");
@@ -170,9 +190,20 @@ export function PlanForm({ blocked = false, needsTimezone = false }: { blocked?:
           suggestions={state.suggestions}
           chosenId={chosenId}
           busy={loadingPreview}
+          searchesLeft={state.searchesLeft}
           onChoose={choose}
+          onPasteLink={focusLink}
         />
       )}
+
+      <LinkPanel
+        inputRef={linkInput}
+        highlight={highlightLink}
+        blocked={blocked}
+        settings={{ durationDays, dailyMinutes, level }}
+        busy={loadingPreview}
+        onUse={chooseLinkedPlaylist}
+      />
 
       <div aria-live="polite">
         {loadingPreview && (

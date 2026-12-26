@@ -76,3 +76,9 @@ export function canStartPlan(tier: Tier, activePlanCount: number): LimitCheck {
     reason: `Free accounts can have ${FREE_LIMITS.activePlans} active plan at a time. Finish or archive your current plan to start a new one.`,
   }
 }
+
+/**
+ * The most videos a plan's playlist may have, for every plan (search or pasted link). Larger
+ * playlists are refused after one YouTube call. Change it here only.
+ */
+export const MAX_PLAYLIST_VIDEOS = 300

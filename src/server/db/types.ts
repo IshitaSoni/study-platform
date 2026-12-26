@@ -247,6 +247,7 @@ export type Database = {
           id: string
           level: Database["public"]["Enums"]["level"]
           playlist_id: string
+          source: string
           start_date: string
           status: Database["public"]["Enums"]["plan_status"]
           subject: string
@@ -261,6 +262,7 @@ export type Database = {
           id?: string
           level: Database["public"]["Enums"]["level"]
           playlist_id: string
+          source?: string
           start_date: string
           status?: Database["public"]["Enums"]["plan_status"]
           subject: string
@@ -274,6 +276,7 @@ export type Database = {
           id?: string
           level?: Database["public"]["Enums"]["level"]
           playlist_id?: string
+          source?: string
           start_date?: string
           status?: Database["public"]["Enums"]["plan_status"]
           subject?: string
@@ -838,6 +841,7 @@ export type Database = {
           ai_paused: string
           ai_resumes_on: string
           plan_searches_left: number
+          playlist_links_left: number
           youtube_search_paused: boolean
         }[]
       }
