@@ -108,7 +108,9 @@ Four core features make up the MVP; the rest are phase 2 and later. Priority: P0
 
 - Takes subject, duration, daily time and level.
 - Suggests ranked YouTube playlists with length, level, channel and fit reasoning.
-- Accepts a pasted playlist URL as an alternative.
+- Accepts a pasted playlist link as an alternative ("Have a playlist already? Paste its link"), also offered below every set of search results. Only the playlist id is read from the link; Mixes, Liked videos and Watch later are refused with a plain message, and private or missing playlists say so. The student sees the title, channel, number of videos, total length and how many videos were skipped (private, deleted or unavailable), can edit the plan's subject (the playlist title by default), and then continues to the usual preview.
+- Every plan's playlist has at most 300 videos (one setting); a larger playlist is refused with its video count and the limit.
+- After the 7th of the day's 10 searches the page says how many are left; at the limit it points to pasting a link.
 - Splits the playlist into named sections and daily goals sized to the available time.
 - Re-balances the plan when the student edits days or falls behind.
 
