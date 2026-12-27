@@ -245,7 +245,7 @@ export type Database = {
           daily_minutes: number
           duration_days: number
           id: string
-          level: Database["public"]["Enums"]["level"]
+          level: Database["public"]["Enums"]["level"] | null
           playlist_id: string
           source: string
           start_date: string
@@ -260,7 +260,7 @@ export type Database = {
           daily_minutes: number
           duration_days: number
           id?: string
-          level: Database["public"]["Enums"]["level"]
+          level?: Database["public"]["Enums"]["level"] | null
           playlist_id: string
           source?: string
           start_date: string
@@ -274,7 +274,7 @@ export type Database = {
           daily_minutes?: number
           duration_days?: number
           id?: string
-          level?: Database["public"]["Enums"]["level"]
+          level?: Database["public"]["Enums"]["level"] | null
           playlist_id?: string
           source?: string
           start_date?: string

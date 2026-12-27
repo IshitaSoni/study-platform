@@ -157,6 +157,33 @@ describe("where a plan came from", () => {
   });
 });
 
+describe("level (20261227090000_link_plans_without_level.sql)", () => {
+  const planWithLevel = (student: string, playlist: string, source: string, level: string) =>
+    `insert into public.plans (id, user_id, playlist_id, subject, level, start_date, duration_days, daily_minutes, source)
+     values ('${uuid("cccccccc")}', '${student}', '${playlist}', 'S', ${level}, current_date, 30, 60, '${source}') returning id, level`;
+
+  it("lets a link plan have no level", async () => {
+    const playlist = await newPlaylist();
+    const student = await newStudent();
+    const rows = await asStudent(student, planWithLevel(student, playlist, "link", "null"));
+    expect(rows[0].level).toBeNull();
+  });
+
+  it("still needs a level on a search plan", async () => {
+    const playlist = await newPlaylist();
+    const student = await newStudent();
+    expect(await code(asStudent(student, planWithLevel(student, playlist, "search", "null")))).toBe("23514");
+    expect(await code(asStudent(student, planWithLevel(student, playlist, "search", "'beginner'")))).toBe("ok");
+  });
+
+  it("cannot remove the level from a search plan afterwards", async () => {
+    const playlist = await newPlaylist();
+    const student = await newStudent();
+    const plan = (await asStudent(student, planWithLevel(student, playlist, "search", "'advanced'")))[0].id;
+    expect(await code(asStudent(student, `update public.plans set level = null where id = '${plan}'`))).toBe("23514");
+  });
+});
+
 describe("the catalogue keeps one row per YouTube playlist", () => {
   it("an upsert of the same playlist reuses the row and its videos", async () => {
     const upsert = `insert into public.playlists (youtube_playlist_id, title) values ('PLsameplaylist0000000001', 'T')
