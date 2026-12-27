@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DAILY_TIME_TOO_LONG, DAILY_TIME_TOO_SHORT, MAX_DAILY_MINUTES, MIN_DAILY_MINUTES } from "./daily-time";
 
 export const LEVELS = ["beginner", "intermediate", "advanced"] as const;
 
@@ -24,10 +25,10 @@ export const planInputSchema = z.object({
     .min(1, "Choose at least 1 day.")
     .max(365, "Choose 365 days or fewer."),
   dailyMinutes: z.coerce
-    .number("Enter your daily study time in minutes.")
+    .number("Enter your study time a day.")
     .int("Use a whole number of minutes.")
-    .min(10, "Choose at least 10 minutes a day.")
-    .max(600, "Choose 600 minutes a day or fewer."),
+    .min(MIN_DAILY_MINUTES, DAILY_TIME_TOO_SHORT)
+    .max(MAX_DAILY_MINUTES, DAILY_TIME_TOO_LONG),
   level: z.enum(LEVELS, "Choose a level."),
 });
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDailyTime } from "./daily-time";
 import { Button } from "@/components/ui/button";
 import { formatDuration, playlistUrl } from "./format";
 import type { PlanInput } from "./input";
@@ -67,7 +68,7 @@ export function SuggestionList({
         Suggested playlists for {input.subject}
       </h2>
       <p className="text-sm text-muted-foreground">
-        Ranked for {input.durationDays} days at {input.dailyMinutes} minutes a day. Summaries are
+        Ranked for {input.durationDays} days at {formatDailyTime(input.dailyMinutes)} a day. Summaries are
         written by AI and can be wrong, so open a playlist on YouTube before you choose.
       </p>
       <ol className="grid gap-3">

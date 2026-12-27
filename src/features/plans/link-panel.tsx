@@ -6,8 +6,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ActivePlanNotice } from "./active-plan-notice";
 import { formatDuration, playlistUrl } from "./format";
+import { dailyTimeFromParts, splitDailyTime } from "./daily-time";
+import { DailyTimeInput } from "./daily-time-input";
 import { linkEstimate, linkPlanDefaults } from "./estimate";
-import { LEVELS, MAX_SUBJECT_LENGTH } from "./input";
+import { MAX_SUBJECT_LENGTH } from "./input";
 import { skippedText, type LinkSummary } from "./link";
 import { checkPlaylistLinkAction, type LinkCheckState } from "./link-actions";
 
@@ -20,14 +22,14 @@ const idle: LinkCheckState = { status: "idle" };
 export interface LinkPlanChoice {
   subject: string;
   durationDays: string;
-  dailyMinutes: string;
-  level: string;
+  /** Whole minutes, from the hours and minutes fields. */
+  dailyMinutes: number;
 }
 
 /**
  * "Have a playlist already? Paste its link". The server reads only the playlist id from the
- * link and checks it with YouTube (no AI). The card then asks for the plan's days, minutes and
- * level, with a live estimate worked out in the browser; only "Show my plan" asks the server
+ * link and checks it with YouTube (no AI). The card then asks for the plan's days and time a
+ * day (no level), with a live estimate worked out in the browser; only "Show my plan" asks the server
  * for the preview, and only that step may call the AI.
  */
 export function LinkPanel({
@@ -145,11 +147,16 @@ function LinkSummaryCard({
   const defaults = linkPlanDefaults(summary.totalSec);
   const [subject, setSubject] = useState(summary.subject);
   const [durationDays, setDurationDays] = useState(defaults.durationDays);
-  const [dailyMinutes, setDailyMinutes] = useState(defaults.dailyMinutes);
-  const [level, setLevel] = useState(defaults.level);
+  const [time, setTime] = useState(splitDailyTime(defaults.dailyMinutes));
+  const daily = dailyTimeFromParts(time.hours, time.minutes);
   const skipped = skippedText(summary.skipped);
-  const estimate = linkEstimate({ videoCount: summary.videoCount, totalSec: summary.totalSec, durationDays, dailyMinutes });
-  const canShow = !busy && !blocked && estimate.valid && subject.trim().length >= 2;
+  const estimate = linkEstimate({
+    videoCount: summary.videoCount,
+    totalSec: summary.totalSec,
+    durationDays,
+    dailyMinutes: daily.ok ? daily.minutes : null,
+  });
+  const canShow = !busy && !blocked && daily.ok && estimate.valid && subject.trim().length >= 2;
 
   return (
     <div className="grid gap-4 rounded-lg border p-4" aria-labelledby="link-summary-title">
@@ -178,7 +185,7 @@ function LinkSummaryCard({
         className="grid gap-4"
         onSubmit={(e) => {
           e.preventDefault();
-          if (canShow) onShowPlan(summary, { subject, durationDays, dailyMinutes, level });
+          if (canShow && daily.ok) onShowPlan(summary, { subject, durationDays, dailyMinutes: daily.minutes });
         }}
       >
         <div className="grid gap-2">
@@ -206,36 +213,7 @@ function LinkSummaryCard({
               required
             />
           </div>
-          <div className="grid gap-2">
-            <Label htmlFor="link-minutes">Daily minutes</Label>
-            <Input
-              id="link-minutes"
-              type="number"
-              inputMode="numeric"
-              min={10}
-              max={600}
-              step={5}
-              value={dailyMinutes}
-              onChange={(e) => setDailyMinutes(e.target.value)}
-              aria-describedby="link-estimate"
-              required
-            />
-          </div>
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor="link-level">Level</Label>
-          <select
-            id="link-level"
-            value={level}
-            onChange={(e) => setLevel(e.target.value)}
-            className="h-9 w-full rounded-lg border border-input bg-transparent px-3 text-sm capitalize outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-          >
-            {LEVELS.map((value) => (
-              <option key={value} value={value} className="capitalize">
-                {value}
-              </option>
-            ))}
-          </select>
+          <DailyTimeInput idPrefix="link" hours={time.hours} minutes={time.minutes} onChange={setTime} describedBy="link-estimate" />
         </div>
 
         <div id="link-estimate" aria-live="polite" className="grid gap-1 text-sm">

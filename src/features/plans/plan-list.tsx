@@ -39,7 +39,9 @@ function PlanCard({ plan, active }: { plan: PlanSummary; active?: ActiveCard | n
         <PlanStatusBadge status={status} />
       </div>
       <p className={cn("text-sm", style.meta)}>
-        <span className="capitalize">{plan.level}</span> · {plan.duration_days} days · from{" "}
+        {/* Plans from a pasted link have no level. */}
+        {plan.level && <span className="capitalize">{plan.level} · </span>}
+        {plan.duration_days} days · from{" "}
         {formatLongDate(plan.start_date)}
       </p>
       {active && <ActiveCardBody card={active} />}

@@ -7,6 +7,8 @@ import { Label } from "@/components/ui/label";
 import { useInitialTimezone } from "@/features/auth/timezone-sync";
 import { suggestPlaylistsAction, type SuggestState } from "./actions";
 import { ACTIVE_PLAN_NOTICE_ID, ActivePlanNotice } from "./active-plan-notice";
+import { dailyTimeFromParts } from "./daily-time";
+import { DailyTimeInput } from "./daily-time-input";
 import { LEVELS } from "./input";
 import type { LinkSummary } from "./link";
 import { LINK_PANEL_ID, LinkPanel, type LinkPlanChoice } from "./link-panel";
@@ -26,7 +28,9 @@ export function PlanForm({ blocked = false, needsTimezone = false }: { blocked?:
   // Controlled, so the values stay in the form after it is submitted.
   const [subject, setSubject] = useState("");
   const [durationDays, setDurationDays] = useState("30");
-  const [dailyMinutes, setDailyMinutes] = useState("90");
+  // Sent as whole minutes (a hidden field); shown as hours and minutes.
+  const [dailyTime, setDailyTime] = useState({ hours: "1", minutes: "30" });
+  const dailyOk = dailyTimeFromParts(dailyTime.hours, dailyTime.minutes).ok;
   const [level, setLevel] = useState<string>("beginner");
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const [chosenId, setChosenId] = useState<string | null>(null);
@@ -45,8 +49,8 @@ export function PlanForm({ blocked = false, needsTimezone = false }: { blocked?:
   /**
    * "Show my plan" for a pasted playlist. The first press for a playlist lets the server ask
    * the AI for sections (1 call, 2 with its one retry, each counted in Postgres first). Later
-   * presses for the same playlist send those sections back, so changing the days, minutes or
-   * level costs no AI call. If the AI could not name them, a press tries the AI again.
+   * presses for the same playlist send those sections back, so changing the days or the time
+   * a day costs no AI call. If the AI could not name them, a press tries the AI again.
    */
   function showLinkedPlan(summary: LinkSummary, choice: LinkPlanChoice) {
     const earlier =
@@ -143,21 +147,7 @@ export function PlanForm({ blocked = false, needsTimezone = false }: { blocked?:
               required
             />
           </div>
-          <div className="grid gap-2">
-            <Label htmlFor="dailyMinutes">Daily minutes</Label>
-            <Input
-              id="dailyMinutes"
-              name="dailyMinutes"
-              type="number"
-              inputMode="numeric"
-              min={10}
-              max={600}
-              step={5}
-              value={dailyMinutes}
-              onChange={(e) => setDailyMinutes(e.target.value)}
-              required
-            />
-          </div>
+          <DailyTimeInput idPrefix="search" name="dailyMinutes" hours={dailyTime.hours} minutes={dailyTime.minutes} onChange={setDailyTime} />
         </div>
 
         <div className="grid gap-2">
@@ -180,7 +170,7 @@ export function PlanForm({ blocked = false, needsTimezone = false }: { blocked?:
         <Button
           type="submit"
           size="lg"
-          disabled={pending || blocked}
+          disabled={pending || blocked || !dailyOk}
           aria-describedby={blocked ? ACTIVE_PLAN_NOTICE_ID : undefined}
         >
           {pending ? "Finding playlists…" : "Suggest playlists"}

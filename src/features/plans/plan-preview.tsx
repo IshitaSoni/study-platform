@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDailyTime } from "./daily-time";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { formatDuration, playlistUrl } from "./format";
@@ -71,7 +72,7 @@ export function PlanPreview({
           </span>
         </p>
         <p className="text-sm text-muted-foreground">
-          {request.durationDays} days at {request.dailyMinutes} minutes a day, starting{" "}
+          {request.durationDays} days at {formatDailyTime(request.dailyMinutes)} a day, starting{" "}
           {dayLabel(preview.days[0].date)}.
         </p>
       </div>
@@ -107,7 +108,7 @@ export function PlanPreview({
                 disabled={busy}
                 onClick={() => onChange({ dailyMinutes: options.dailyMinutes! })}
               >
-                Study {options.dailyMinutes} minutes a day
+                Study {formatDailyTime(options.dailyMinutes)} a day
               </Button>
             )}
           </div>
