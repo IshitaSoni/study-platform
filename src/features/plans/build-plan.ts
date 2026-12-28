@@ -45,6 +45,7 @@ export type BuildResult = { ok: true; plan: BuiltPlan } | { ok: false; reason: s
 const MAX_NAME_LENGTH = 80;
 
 function joinNames(a: string, b: string): string {
+  if (a === b) return a;
   const joined = `${a} & ${b}`;
   return joined.length <= MAX_NAME_LENGTH ? joined : `${joined.slice(0, MAX_NAME_LENGTH - 1)}…`;
 }
@@ -234,16 +235,9 @@ export interface PlanPreviewData {
 export const MAX_DURATION_DAYS = 365;
 export const MAX_DAILY_MINUTES = 600;
 
-export function previewData(plan: BuiltPlan): PlanPreviewData {
-  const { schedule } = plan;
-  const titles = new Map(plan.videos.map((v) => [v.id, v.title]));
-  const durations = new Map(plan.videos.map((v) => [v.id, v.durationSec]));
-  const names = new Map(plan.sections.map((s) => [s.key, s.name]));
-  const quizDays = new Map<string, number>();
-  for (const day of schedule.days) for (const key of day.quizSectionKeys) quizDays.set(key, day.dayNumber);
-
+function shortfallOptions(schedule: Schedule): ShortfallOptions | null {
   const shortfall = schedule.shortfall;
-  const options: ShortfallOptions | null = shortfall
+  return shortfall
     ? {
         extendToDays: schedule.daysNeeded <= MAX_DURATION_DAYS ? schedule.daysNeeded : null,
         dailyMinutes:
@@ -252,6 +246,67 @@ export function previewData(plan: BuiltPlan): PlanPreviewData {
             : null,
       }
     : null;
+}
+
+export interface SelectionInput {
+  /** Each proposed section's video lengths in seconds, in playlist order. */
+  sections: { videoSeconds: number[] }[];
+  skipped: number[];
+  durationDays: number;
+  dailyMinutes: number;
+}
+
+export interface SelectionTotals {
+  sectionCount: number;
+  videoCount: number;
+  totalSeconds: number;
+  /** Null when no section is chosen. */
+  fits: boolean | null;
+  daysNeeded: number;
+  daysAvailable: number;
+  options: ShortfallOptions | null;
+}
+
+/**
+ * The totals for a choice of sections, worked out in the browser as the student ticks boxes:
+ * no server or AI call. Uses the same scheduler as the server, so the days needed, "fits" and
+ * the quick fixes match what the server will build. Where videos fall on days does not depend
+ * on the section boundaries, so one section is enough here.
+ */
+export function selectionTotals(input: SelectionInput): SelectionTotals {
+  const skipped = new Set(input.skipped);
+  const kept = input.sections.filter((_, index) => !skipped.has(index));
+  const seconds = kept.flatMap((s) => s.videoSeconds).filter((s) => s > 0);
+  const empty = { sectionCount: kept.length, videoCount: seconds.length, totalSeconds: 0, fits: null, daysNeeded: 0, daysAvailable: input.durationDays, options: null };
+  if (seconds.length === 0) return empty;
+  const videos = seconds.map((durationSec, i) => ({ id: `v${i}`, durationSec }));
+  const schedule = buildSchedule({
+    videos,
+    sections: [{ key: "all", name: "All", videoIds: videos.map((v) => v.id) }],
+    startDate: "2000-01-01",
+    durationDays: input.durationDays,
+    dailyMinutes: input.dailyMinutes,
+  });
+  return {
+    sectionCount: kept.length,
+    videoCount: seconds.length,
+    totalSeconds: schedule.totalSeconds,
+    fits: schedule.fits,
+    daysNeeded: schedule.daysNeeded,
+    daysAvailable: schedule.daysAvailable,
+    options: shortfallOptions(schedule),
+  };
+}
+
+export function previewData(plan: BuiltPlan): PlanPreviewData {
+  const { schedule } = plan;
+  const titles = new Map(plan.videos.map((v) => [v.id, v.title]));
+  const durations = new Map(plan.videos.map((v) => [v.id, v.durationSec]));
+  const names = new Map(plan.sections.map((s) => [s.key, s.name]));
+  const quizDays = new Map<string, number>();
+  for (const day of schedule.days) for (const key of day.quizSectionKeys) quizDays.set(key, day.dayNumber);
+
+  const options = shortfallOptions(schedule);
 
   return {
     fits: schedule.fits,

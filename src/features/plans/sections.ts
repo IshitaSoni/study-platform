@@ -69,6 +69,8 @@ export function sectionsFromStarts(
     return { ok: false, reason: `firstVideo must be at most ${videos.length}, the number of the last video` }
   }
   if (starts.some((s) => s.name.trim() === '')) return { ok: false, reason: 'every section needs a name' }
+  const names = starts.map((s) => s.name.trim().toLowerCase())
+  if (new Set(names).size !== names.length) return { ok: false, reason: 'every section needs a different name' }
   const sections = starts.map((start, i) => {
     const end = i + 1 < starts.length ? starts[i + 1].firstVideo - 1 : videos.length
     return { name: start.name.trim(), videoIds: videos.slice(start.firstVideo - 1, end).map((v) => v.id) }

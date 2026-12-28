@@ -113,6 +113,7 @@ Four core features make up the MVP; the rest are phase 2 and later. Priority: P0
 - Time a day is entered as hours and minutes ("1 h 30 min", from 10 min to 10 h) on both the search form and the link card, and shown that way everywhere; it is stored as minutes.
 - After the 7th of the day's 10 searches the page says how many are left; at the limit it points to pasting a link.
 - Splits the playlist into named sections and daily goals sized to the available time.
+- On the preview the student can leave out sections ("Sections to include", with Select all and Clear all). Ticking is instant: the totals, days needed, whether it fits and the quick fixes are worked out in the browser. The day-by-day plan is rebuilt on the server only by "Update my plan" or "Start this plan", which needs at least one section.
 - Re-balances the plan when the student edits days or falls behind.
 
 ### 6.2 Learning Hub with notes under the video (P0)
