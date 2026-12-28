@@ -1,5 +1,5 @@
 import "server-only";
-import { AiCapError, SearchCapError, type UsageCounter, type UsageKind } from "@/server/ai/usage";
+import { AiCapError, LinkCapError, SearchCapError, type UsageCounter, type UsageKind } from "@/server/ai/usage";
 import { createClient } from "./supabase-server";
 import { refundAiCall } from "./usage-refund";
 
@@ -9,9 +9,10 @@ import { refundAiCall } from "./usage-refund";
  */
 
 /** The cap error for a database error code, or null for anything else. */
-export function capError(code: string | undefined): AiCapError | SearchCapError | null {
+export function capError(code: string | undefined): AiCapError | SearchCapError | LinkCapError | null {
   if (code === "AI001" || code === "AI002" || code === "AI003") return new AiCapError(code);
   if (code === "YT001" || code === "YT002") return new SearchCapError(code);
+  if (code === "YT003" || code === "YT004") return new LinkCapError(code);
   return null;
 }
 
@@ -36,6 +37,8 @@ export interface UsageStatus {
   aiCallsLeft: number;
   planSearchesLeft: number;
   youtubeSearchPaused: boolean;
+  /** Playlist-link checks the student can still make today (their 10, or what is left for everyone). */
+  playlistLinksLeft: number;
 }
 
 export async function usageStatus(): Promise<UsageStatus> {
@@ -51,5 +54,6 @@ export async function usageStatus(): Promise<UsageStatus> {
     aiCallsLeft: data.ai_calls_left,
     planSearchesLeft: data.plan_searches_left,
     youtubeSearchPaused: data.youtube_search_paused,
+    playlistLinksLeft: data.playlist_links_left,
   };
 }

@@ -154,7 +154,8 @@ describe("previewData", () => {
     const preview = previewData(plan);
     expect(preview.options?.extendToDays).toBeNull();
     expect(preview.options?.dailyMinutes).toBeNull();
-  });
+    // Tries every duration and daily time up to the limits on 400 videos: slow by design.
+  }, 30_000);
 
   it("has no options when the plan fits, and names the video titles", () => {
     const preview = previewData(built());

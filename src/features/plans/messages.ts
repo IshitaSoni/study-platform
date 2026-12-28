@@ -88,9 +88,19 @@ export function aiFailureMessage(error: unknown, showSetupDetail = false): strin
 export const GENERIC_PLAN_MESSAGE = "Something went wrong. Please try again.";
 export const SIGNED_OUT_MESSAGE = "Please sign in again to continue.";
 export const SUGGESTION_LIMIT_MESSAGE =
-  "You have reached today’s limit for playlist searches. Please try again tomorrow.";
+  "You’ve used today’s playlist searches. You can still paste a playlist link below, or search again tomorrow.";
 export const SEARCH_PAUSED_MESSAGE =
-  "Playlist search is paused until tomorrow. Subjects someone searched this week still work.";
+  "Playlist search is paused until tomorrow. Subjects someone searched this week still work, and you can paste a playlist link below.";
+
+/** From this many searches left (after the 7th of 10), the results say how many are left. */
+export const SEARCHES_LEFT_NOTICE_AT = 3;
+
+/** "You have N searches left today", or null while plenty are left. */
+export function searchesLeftText(left: number | null): string | null {
+  if (left === null || left > SEARCHES_LEFT_NOTICE_AT) return null;
+  if (left <= 0) return "You have no searches left today. You can still paste a playlist link below.";
+  return `You have ${left} ${left === 1 ? "search" : "searches"} left today.`;
+}
 
 /**
  * A message that is safe to show a student. Nothing from the provider or YouTube is passed

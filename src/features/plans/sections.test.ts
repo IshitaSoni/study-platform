@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkSections, fallbackSections } from './sections'
+import { checkSections, fallbackSections, sectionsFromStarts } from './sections'
 
 const videos = (durations: number[]) => durations.map((d, i) => ({ id: `v${i + 1}`, durationSec: d }))
 
@@ -82,3 +82,38 @@ describe('fallbackSections', () => {
     }
   })
 })
+
+describe("sectionsFromStarts", () => {
+  const vids = ["a", "b", "c", "d", "e"].map((id) => ({ id, durationSec: 60 }));
+
+  it("runs each section up to the next one's first video", () => {
+    expect(sectionsFromStarts(vids, [{ name: " One ", firstVideo: 1 }, { name: "Two", firstVideo: 3 }, { name: "Three", firstVideo: 5 }])).toEqual({
+      ok: true,
+      sections: [
+        { name: "One", videoIds: ["a", "b"] },
+        { name: "Two", videoIds: ["c", "d"] },
+        { name: "Three", videoIds: ["e"] },
+      ],
+    });
+  });
+
+  it("covers every video exactly once, in order, whatever the starts", () => {
+    const result = sectionsFromStarts(vids, [{ name: "All", firstVideo: 1 }]);
+    expect(result.ok && result.sections.flatMap((s) => s.videoIds)).toEqual(["a", "b", "c", "d", "e"]);
+    expect(result.ok && checkSections(vids, result.sections).ok).toBe(true);
+  });
+
+  it.each([
+    [[{ name: "A", firstVideo: 2 }], "firstVideo 1"],
+    [[{ name: "A", firstVideo: 1 }, { name: "B", firstVideo: 1 }], "strictly increase"],
+    [[{ name: "A", firstVideo: 1 }, { name: "B", firstVideo: 4 }, { name: "C", firstVideo: 2 }], "strictly increase"],
+    [[{ name: "A", firstVideo: 1 }, { name: "B", firstVideo: 6 }], "at most 5"],
+    [[{ name: "A", firstVideo: 1 }, { name: " ", firstVideo: 2 }], "name"],
+    [[], "1 to 8"],
+    [Array.from({ length: 9 }, (_, i) => ({ name: `S${i}`, firstVideo: i + 1 })), "1 to 8"],
+  ])("refuses %j with a reason", (starts, reason) => {
+    const result = sectionsFromStarts(Array.from({ length: 10 }, (_, i) => ({ id: `v${i}`, durationSec: 60 })).slice(0, starts.length > 8 ? 10 : 5), starts);
+    expect(result.ok).toBe(false);
+    expect(!result.ok && result.reason).toContain(reason);
+  });
+});

@@ -27,6 +27,7 @@ function playlist(id: string, minutes: number, views = 100_000, likes = 5_000): 
       likeCount: likes,
     })),
     totalSec: minutes * 60,
+    skipped: 0,
     fetchedAt: "2026-12-07T00:00:00Z",
   };
 }

@@ -1,16 +1,20 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
+import { useActionState, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useInitialTimezone } from "@/features/auth/timezone-sync";
 import { suggestPlaylistsAction, type SuggestState } from "./actions";
 import { ACTIVE_PLAN_NOTICE_ID, ActivePlanNotice } from "./active-plan-notice";
+import { dailyTimeFromParts } from "./daily-time";
+import { DailyTimeInput } from "./daily-time-input";
 import { LEVELS } from "./input";
+import type { LinkSummary } from "./link";
+import { LINK_PANEL_ID, LinkPanel, type LinkPlanChoice } from "./link-panel";
 import { createPlan, previewPlan, type PreviewState } from "./plan-actions";
 import { PlanPreview, type PreviewChange } from "./plan-preview";
-import { SuggestionList } from "./suggestion-list";
+import { SuggestionList, isPoorSearch } from "./suggestion-list";
 
 const idle: SuggestState = { status: "idle" };
 
@@ -24,7 +28,9 @@ export function PlanForm({ blocked = false, needsTimezone = false }: { blocked?:
   // Controlled, so the values stay in the form after it is submitted.
   const [subject, setSubject] = useState("");
   const [durationDays, setDurationDays] = useState("30");
-  const [dailyMinutes, setDailyMinutes] = useState("90");
+  // Sent as whole minutes (a hidden field); shown as hours and minutes.
+  const [dailyTime, setDailyTime] = useState({ hours: "1", minutes: "30" });
+  const dailyOk = dailyTimeFromParts(dailyTime.hours, dailyTime.minutes).ok;
   const [level, setLevel] = useState<string>("beginner");
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const [chosenId, setChosenId] = useState<string | null>(null);
@@ -33,6 +39,39 @@ export function PlanForm({ blocked = false, needsTimezone = false }: { blocked?:
   const [createError, setCreateError] = useState("");
 
   const okPreview = preview?.status === "ok" ? preview : null;
+  const linkInput = useRef<HTMLInputElement>(null);
+
+  function focusLink() {
+    document.getElementById(LINK_PANEL_ID)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    linkInput.current?.focus({ preventScroll: true });
+  }
+
+  /**
+   * "Show my plan" for a pasted playlist. The first press for a playlist lets the server ask
+   * the AI for sections (1 call, 2 with its one retry, each counted in Postgres first). Later
+   * presses for the same playlist send those sections back, so changing the days or the time
+   * a day costs no AI call. If the AI could not name them, a press tries the AI again.
+   */
+  function showLinkedPlan(summary: LinkSummary, choice: LinkPlanChoice) {
+    const earlier =
+      okPreview && okPreview.request.source === "link" && okPreview.request.playlistId === summary.playlistId && okPreview.request.namedByAi
+        ? { sections: okPreview.request.sections, namedByAi: true }
+        : {};
+    setChosenId(summary.playlistId);
+    showPreview({ ...choice, playlistId: summary.playlistId, source: "link", ...earlier });
+  }
+
+  /** The pasted playlist was put aside or a new link is being checked: drop its preview. */
+  function resetLinkedPlan() {
+    setPreview((current) => (current?.status === "ok" && current.request.source !== "link" ? current : null));
+    setCreateError("");
+  }
+
+  const highlightLink =
+    !pending &&
+    ((state.status === "error" && state.pointToLink === true) ||
+      (state.status === "ok" && (state.suggestions.length === 0 || isPoorSearch(state.suggestions))) ||
+      (state.status === "ok" && state.searchesLeft === 0));
 
   function showPreview(request: Record<string, unknown>) {
     setCreateError("");
@@ -108,21 +147,7 @@ export function PlanForm({ blocked = false, needsTimezone = false }: { blocked?:
               required
             />
           </div>
-          <div className="grid gap-2">
-            <Label htmlFor="dailyMinutes">Daily minutes</Label>
-            <Input
-              id="dailyMinutes"
-              name="dailyMinutes"
-              type="number"
-              inputMode="numeric"
-              min={10}
-              max={600}
-              step={5}
-              value={dailyMinutes}
-              onChange={(e) => setDailyMinutes(e.target.value)}
-              required
-            />
-          </div>
+          <DailyTimeInput idPrefix="search" name="dailyMinutes" hours={dailyTime.hours} minutes={dailyTime.minutes} onChange={setDailyTime} />
         </div>
 
         <div className="grid gap-2">
@@ -145,7 +170,7 @@ export function PlanForm({ blocked = false, needsTimezone = false }: { blocked?:
         <Button
           type="submit"
           size="lg"
-          disabled={pending || blocked}
+          disabled={pending || blocked || !dailyOk}
           aria-describedby={blocked ? ACTIVE_PLAN_NOTICE_ID : undefined}
         >
           {pending ? "Finding playlists…" : "Suggest playlists"}
@@ -170,9 +195,20 @@ export function PlanForm({ blocked = false, needsTimezone = false }: { blocked?:
           suggestions={state.suggestions}
           chosenId={chosenId}
           busy={loadingPreview}
+          searchesLeft={state.searchesLeft}
           onChoose={choose}
+          onPasteLink={focusLink}
         />
       )}
+
+      <LinkPanel
+        inputRef={linkInput}
+        highlight={highlightLink}
+        blocked={blocked}
+        busy={loadingPreview}
+        onShowPlan={showLinkedPlan}
+        onReset={resetLinkedPlan}
+      />
 
       <div aria-live="polite">
         {loadingPreview && (

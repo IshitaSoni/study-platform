@@ -29,6 +29,11 @@ tokens**. No context-length tiers for this model. Cost of a call = input × $0.2
   the playlist's length, so very long playlists cost more.
 - Average over the five calls: **$0.0021 a call**.
 
+**Re-measured on 2026-12-26** after the section call changed to return each section's first
+video number instead of copying every video id (step 9 review): three public playlists of 141
+to 150 videos took 7,016 to 7,118 input and 221 to 227 output tokens, about **$0.0021 a call**
+(was $0.0046), in under 2 seconds. The caps below are unchanged and now have more headroom.
+
 ## How the caps follow
 
 - **Monthly, all students: 6,500 calls.** $20 ÷ cost per call. With the average ($0.0021) that
@@ -48,6 +53,26 @@ tokens**. No context-length tiers for this model. Cost of a call = input × $0.2
 YouTube (10,000 units a day): a search costs 100 units, so searches are capped at **80 a day
 for everyone** (8,000 units, leaving room for playlist and video lookups at 1 unit each) and
 **10 a day per student**, and cached for 7 days by subject.
+
+**Playlist links** (step 9): checking a pasted link costs 1 unit for the playlist's details plus
+2 units per 50 videos (`playlistItems.list` and `videos.list`): 3 units for a typical 40-video
+playlist, **13 units for the largest allowed (300 videos)**, and 1 unit when the playlist is
+private, missing or over 300 videos. A check is counted only when YouTube is actually called (not
+for a malformed link, a Mix, Liked videos or Watch later, or a playlist already in the server's
+cache): **10 a day per student, 50 a day for everyone**.
+
+| Daily YouTube budget | Units |
+| --- | --- |
+| Searches: 80 × 100 | 8,000 |
+| Link checks, worst case: 50 × 13 | 650 |
+| **Total** | **8,650 of 10,000** |
+| Left for loading suggested playlists and repeated fetches | 1,350 |
+
+Known gap (blocking before the second beta wave, see `docs/PROGRESS.md`): the preview and Create
+steps fetch the playlist again, which is free when the in-process cache still has it but can cost
+the same again on another server instance, and loading suggestion candidates (up to 8 playlists,
+about 24 to 100 units per uncached request) is not counted. A shared Postgres playlist cache with
+counted misses will close it.
 
 ## Billing alert
 

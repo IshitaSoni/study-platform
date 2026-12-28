@@ -56,7 +56,30 @@ export interface PlaylistData {
   description: string
   videos: PlaylistVideo[]
   totalSec: number
+  /** Entries left out: deleted, private, unavailable, not yet live, or listed twice. */
+  skipped: number
   fetchedAt: string
+}
+
+/** The playlist has more videos than allowed; only its details were fetched (1 quota unit). */
+export class PlaylistTooLargeError extends Error {
+  constructor(
+    readonly videoCount: number,
+    readonly limit: number,
+  ) {
+    super(`Playlist has ${videoCount} videos (limit ${limit})`)
+    this.name = 'PlaylistTooLargeError'
+  }
+}
+
+export interface FetchPlaylistOptions extends ClientOptions {
+  /** Refuse playlists with more entries than this, before paging through them. */
+  maxVideos?: number
+  /**
+   * Called once, just before the first YouTube API call, and only if the playlist is not in
+   * the cache. Used to count the call against the usage caps; if it throws, nothing is fetched.
+   */
+  beforeApiCall?: () => Promise<unknown>
 }
 
 export interface PlaylistSearchResult {
@@ -80,6 +103,7 @@ const playlistsSchema = z.object({
         channelTitle: z.string().default(''),
         description: z.string().default(''),
       }),
+      contentDetails: z.object({ itemCount: z.number().int().nonnegative() }).optional(),
     }),
   ),
 })
@@ -158,11 +182,20 @@ async function cached<T>(
 
 const DAY = 86_400
 
-/** Fetch a playlist with every playable video's duration. Private, deleted, zero-length and repeated videos are left out. */
-export function fetchPlaylist(playlistId: string, options: ClientOptions): Promise<PlaylistData> {
-  return cached(options.cache, `yt:playlist:v1:${playlistId}`, DAY, async () => {
-    const meta = await getJson(options, 'playlists', { part: 'snippet', id: playlistId }, playlistsSchema)
+/**
+ * Fetch a playlist with every playable video's duration. Private, deleted, zero-length and
+ * repeated videos are left out and counted in `skipped`. Quota: 1 unit for the details, then
+ * 2 units per 50 entries (playlistItems.list and videos.list).
+ */
+export function fetchPlaylist(playlistId: string, options: FetchPlaylistOptions): Promise<PlaylistData> {
+  return cached(options.cache, `yt:playlist:v2:${playlistId}`, DAY, async () => {
+    if (options.beforeApiCall) await options.beforeApiCall()
+    const meta = await getJson(options, 'playlists', { part: 'snippet,contentDetails', id: playlistId }, playlistsSchema)
     if (meta.items.length === 0) throw new YouTubeApiError('Playlist not found or not public', 404)
+    const listed = meta.items[0].contentDetails?.itemCount
+    if (options.maxVideos !== undefined && listed !== undefined && listed > options.maxVideos) {
+      throw new PlaylistTooLargeError(listed, options.maxVideos)
+    }
 
     const entries: { videoId: string; position: number }[] = []
     let pageToken: string | undefined
@@ -182,6 +215,10 @@ export function fetchPlaylist(playlistId: string, options: ClientOptions): Promi
         entries.push({ videoId: item.contentDetails.videoId, position: item.snippet.position })
       }
       pageToken = page.nextPageToken
+      // In case the listed count was missing or out of date.
+      if (options.maxVideos !== undefined && entries.length > options.maxVideos) {
+        throw new PlaylistTooLargeError(listed ?? entries.length, options.maxVideos)
+      }
     } while (pageToken)
 
     const details = new Map<string, z.infer<typeof videosSchema>['items'][number]>()
@@ -226,6 +263,7 @@ export function fetchPlaylist(playlistId: string, options: ClientOptions): Promi
       description: snippet.description,
       videos,
       totalSec: videos.reduce((sum, v) => sum + v.durationSec, 0),
+      skipped: entries.length - videos.length,
       fetchedAt: new Date().toISOString(),
     }
   })

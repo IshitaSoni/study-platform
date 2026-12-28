@@ -1,5 +1,6 @@
 import type { PlanDetail } from "@/server/db/plans";
 import { PlanStatusBadge } from "./badges";
+import { formatDailyTime } from "./daily-time";
 import { formatLongDate, playlistUrl } from "./format";
 import type { PlanStatus } from "./status";
 
@@ -33,10 +34,15 @@ export function PlanHeader({
         </p>
       )}
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm sm:grid-cols-[auto_1fr_auto_1fr]">
-        <dt className="text-muted-foreground">Level</dt>
-        <dd className="capitalize">{plan.level}</dd>
+        {/* Plans from a pasted link have no level. */}
+        {plan.level && (
+          <>
+            <dt className="text-muted-foreground">Level</dt>
+            <dd className="capitalize">{plan.level}</dd>
+          </>
+        )}
         <dt className="text-muted-foreground">Daily time</dt>
-        <dd>{plan.daily_minutes} minutes</dd>
+        <dd>{formatDailyTime(plan.daily_minutes)}</dd>
         <dt className="text-muted-foreground">Started</dt>
         <dd>{formatLongDate(start)}</dd>
         <dt className="text-muted-foreground">{endLabel}</dt>

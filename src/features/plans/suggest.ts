@@ -2,7 +2,7 @@ import { z } from "zod";
 import { generateValidated, type LlmProvider } from "@/server/ai";
 import { rankPlaylistsPrompt } from "@/server/ai/prompts";
 import { rankSchema } from "@/server/ai/schemas";
-import type { Cache, PlaylistData, PlaylistSearchResult } from "@/server/youtube/client";
+import { PlaylistTooLargeError, type Cache, type PlaylistData, type PlaylistSearchResult } from "@/server/youtube/client";
 import type { PlanInput } from "./input";
 import { playlistScore } from "./rank";
 import { studyBudgetSeconds } from "./scheduler";
@@ -95,7 +95,8 @@ export async function suggestPlaylists(
     result.status === "fulfilled" && result.value.videos.length > 0 ? [result.value] : [],
   );
   if (playlists.length === 0) {
-    const failure = loaded.find((result) => result.status === "rejected");
+    // A playlist over the video limit is just left out; other failures (quota) are reported.
+    const failure = loaded.find((result) => result.status === "rejected" && !(result.reason instanceof PlaylistTooLargeError));
     if (failure && failure.status === "rejected") throw failure.reason; // for example a quota error
     return [];
   }

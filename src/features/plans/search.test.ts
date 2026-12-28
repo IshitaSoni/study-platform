@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { PlaylistSearchResult } from "@/server/youtube/client";
-import { SEARCH_RESULTS, searchBySubject, subjectKey, subjectQuery, type SearchDeps } from "./search";
+import { SEARCH_RESULTS, isExamSubject, searchBySubject, subjectKey, subjectQuery, type SearchDeps } from "./search";
 
 const found: PlaylistSearchResult[] = [{ id: "PL1", title: "T", channelTitle: "C", description: "D" }];
 
@@ -55,5 +55,30 @@ describe("subject search", () => {
     d.cache.get = async () => null;
     await searchBySubject("Chemistry", d);
     expect(calls.searched).toHaveLength(1);
+  });
+});
+
+describe("exam subjects", () => {
+  it("asks for complete lectures for exam subjects", () => {
+    expect(subjectQuery("UPSC  Indian Polity")).toBe("UPSC Indian Polity complete lectures");
+    expect(subjectQuery("jee physics")).toBe("jee physics complete lectures");
+    expect(subjectQuery("NEET Biology")).toBe("NEET Biology complete lectures");
+    expect(subjectQuery("GATE computer science")).toBe("GATE computer science complete lectures");
+    expect(subjectQuery("Class 12 chemistry")).toBe("Class 12 chemistry complete lectures");
+    expect(subjectQuery("AP Calculus BC")).toBe("AP Calculus BC complete lectures");
+    expect(subjectQuery("A-level maths")).toBe("A-level maths complete lectures");
+  });
+
+  it("keeps a full course for other subjects, including near-misses", () => {
+    for (const subject of ["Machine Learning", "Python", "category theory", "catalysis", "gateway design", "app development", "Apache Spark", "react native"]) {
+      expect(isExamSubject(subject), subject).toBe(false);
+      expect(subjectQuery(subject)).toBe(`${subject} full course`);
+    }
+    expect(isExamSubject("ap history")).toBe(false); // lowercase "ap" is too common a word
+  });
+
+  it("does not change the cache key", () => {
+    expect(subjectKey("UPSC Indian Polity")).toBe("v2:upsc indian polity");
+    expect(subjectKey("  Machine   Learning ")).toBe("v2:machine learning");
   });
 });

@@ -1,13 +1,14 @@
 "use server";
 
 import { getProviderFromEnv, logAiFailure } from "@/server/ai";
-import { withUsageCaps } from "@/server/ai/usage";
+import { SearchCapError, withUsageCaps } from "@/server/ai/usage";
 import { getCache } from "@/server/cache";
 import { getVerifiedUser } from "@/server/db/auth";
-import { consumeUsage, dbUsageCounter } from "@/server/db/usage";
+import { consumeUsage, dbUsageCounter, usageStatus } from "@/server/db/usage";
 import { getCachedSearch, saveSearch } from "@/server/db/youtube-search-cache";
 import { fetchPlaylist, searchPlaylists } from "@/server/youtube/client";
 import { planInputSchema, type PlanInput } from "./input";
+import { MAX_PLAYLIST_VIDEOS } from "./limits";
 import type { ActivePlanRef } from "./start-gate";
 import { SIGNED_OUT_MESSAGE, SetupError, planErrorMessage } from "./messages";
 import { searchBySubject } from "./search";
@@ -18,8 +19,8 @@ import { suggestPlaylists, type Suggestion } from "./suggest";
 
 export type SuggestState =
   | { status: "idle" }
-  | { status: "error"; message: string; activePlan?: ActivePlanRef | null }
-  | { status: "ok"; input: PlanInput; suggestions: Suggestion[] };
+  | { status: "error"; message: string; activePlan?: ActivePlanRef | null; pointToLink?: boolean }
+  | { status: "ok"; input: PlanInput; suggestions: Suggestion[]; searchesLeft: number | null };
 
 const showSetupDetail = process.env.NODE_ENV !== "production";
 
@@ -72,14 +73,19 @@ export async function suggestPlaylistsAction(
             countSearch: () => consumeUsage("youtube_search"),
             search: (query, maxResults) => searchPlaylists(query, { apiKey: youtubeKey }, maxResults),
           }),
-        loadPlaylist: (id) => fetchPlaylist(id, { apiKey: youtubeKey, cache }),
+        // Playlists over the video limit cost one call and are left out of the suggestions.
+        loadPlaylist: (id) => fetchPlaylist(id, { apiKey: youtubeKey, cache, maxVideos: MAX_PLAYLIST_VIDEOS }),
         provider: withUsageCaps(provider, dbUsageCounter),
         cache,
       },
       parsed.data,
     );
-    return { status: "ok", input: parsed.data, suggestions };
+    // Only for "You have N searches left today"; never blocks the results.
+    const searchesLeft = await usageStatus().then((s) => s.planSearchesLeft).catch(() => null);
+    return { status: "ok", input: parsed.data, suggestions, searchesLeft };
   } catch (error) {
-    return { status: "error", message: planErrorMessage(error, showSetupDetail) };
+    // Out of searches, or search paused: the message points to pasting a link instead.
+    const pointToLink = error instanceof SearchCapError;
+    return { status: "error", message: planErrorMessage(error, showSetupDetail), pointToLink };
   }
 }

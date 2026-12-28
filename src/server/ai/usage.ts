@@ -6,7 +6,7 @@ import { AiProviderError, type LlmProvider, type LlmRequest } from './types'
  * provider wrapper and the error types, so they can be tested without a database.
  */
 
-export type UsageKind = 'ai_call' | 'plan_search' | 'youtube_search'
+export type UsageKind = 'ai_call' | 'plan_search' | 'youtube_search' | 'playlist_link'
 
 /** AI001: the student's daily calls. AI002: today's calls for everyone. AI003: this month's. */
 export type AiCapCode = 'AI001' | 'AI002' | 'AI003'
@@ -18,6 +18,17 @@ export class AiCapError extends Error {
   constructor(readonly code: AiCapCode = 'AI001') {
     super(`AI limit reached (${code})`)
     this.name = 'AiCapError'
+  }
+}
+
+/** YT003: the student's daily playlist-link checks. YT004: today's link checks for everyone. */
+export type LinkCapCode = 'YT003' | 'YT004'
+
+/** A playlist-link cap was reached; YouTube was not called. */
+export class LinkCapError extends Error {
+  constructor(readonly code: LinkCapCode) {
+    super(`Playlist link limit reached (${code})`)
+    this.name = 'LinkCapError'
   }
 }
 

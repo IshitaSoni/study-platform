@@ -19,9 +19,27 @@ export function subjectKey(subject: string): string {
   return `v2:${tidy(subject).toLowerCase()}`;
 }
 
-/** What is sent to YouTube. */
+/**
+ * Subjects that name an exam or a school or university course. Whole words only; "AP" only in
+ * capitals, so ordinary words are not caught.
+ */
+const EXAM_WORDS =
+  /\b(?:jee|neet|upsc|gate|cat|cuet|sat|act|gre|gmat|ielts|toefl|gcse|a[- ]levels?|board exams?|class (?:9|10|11|12)|semester|exams?)\b/i;
+const AP_WORD = /\bAP\b/;
+
+/** Whether the subject names an exam (see EXAM_WORDS). */
+export function isExamSubject(subject: string): boolean {
+  const text = tidy(subject);
+  return EXAM_WORDS.test(text) || AP_WORD.test(text);
+}
+
+/**
+ * What is sent to YouTube. Exam subjects ask for "complete lectures", which finds exam-prep
+ * lecture series; others ask for a "full course". Worked out from the subject alone, so the
+ * cache key (subjectKey) still means exactly one query.
+ */
 export function subjectQuery(subject: string): string {
-  return `${tidy(subject)} full course`;
+  return `${tidy(subject)} ${isExamSubject(subject) ? "complete lectures" : "full course"}`;
 }
 
 export interface SearchDeps {
