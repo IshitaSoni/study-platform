@@ -114,6 +114,7 @@ Four core features make up the MVP; the rest are phase 2 and later. Priority: P0
 - After the 7th of the day's 10 searches the page says how many are left; at the limit it points to pasting a link.
 - Splits the playlist into named sections and daily goals sized to the available time.
 - On the preview the student can leave out sections ("Sections to include", with Select all and Clear all). Ticking is instant: the totals, days needed, whether it fits and the quick fixes are worked out in the browser. The day-by-day plan is rebuilt on the server only by "Update my plan" or "Start this plan", which needs at least one section.
+- When a plan does not fit, the box becomes a pace editor ("Choose your pace"): Days and Time a day (hours and minutes). Whichever the student edits last is kept and the other follows ("Keep my time a day" / "Keep my number of days"): days are the number needed; time a day is the least that fits, rounded up to 5 minutes. A line says, for example, "At 2 h 15 min a day this plan takes 44 days, finishing on Sat 9 Feb, including a catch-up day every 7th day and a 20% buffer." Worked out in the browser with the planner's own count; no server or AI call while typing. The "Make it N days" and "Study X a day" buttons stay as shortcuts; when the numbers fit, the box shows "This plan fits your time" and the editor stays open. Out-of-range values get a message and Start is disabled until they are fixed.
 - Re-balances the plan when the student edits days or falls behind.
 
 ### 6.2 Learning Hub with notes under the video (P0)

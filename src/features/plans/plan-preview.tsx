@@ -6,6 +6,7 @@ import { selectionTotals } from "./build-plan";
 import { choiceOf, clearAll, sameChoice, selectAll, toggleSection, type PlanChoice } from "./choice";
 import { DAYS_EXPLAINED, formatDailyTime } from "./daily-time";
 import { formatDuration, playlistUrl } from "./format";
+import { PaceEditor } from "./pace-editor";
 import type { PreviewState } from "./plan-actions";
 
 type Ok = Extract<PreviewState, { status: "ok" }>;
@@ -66,6 +67,30 @@ export function PlanPreview({
   const days = showAll ? preview.days : preview.days.slice(0, SHOWN_DAYS);
   const options = totals.options;
   const noSections = totals.fits === null;
+  // The chosen sections' video lengths, for the pace editor.
+  const keptSeconds = useMemo(
+    () => proposed.flatMap((s, i) => (choice.skipped.includes(i) ? [] : s.videoSeconds)),
+    [proposed, choice.skipped],
+  );
+  // Once the student uses the pace editor it stays open, even after the plan fits.
+  const [paceOpen, setPaceOpen] = useState(false);
+  // False while the pace editor holds a value that cannot be used.
+  const [paceValid, setPaceValid] = useState(true);
+  const showPace = !noSections && (totals.fits === false || paceOpen);
+  const paceOk = !showPace || paceValid;
+  const pace = showPace ? (
+    <PaceEditor
+      videoSeconds={keptSeconds}
+      startDate={preview.days[0].date}
+      durationDays={choice.durationDays}
+      dailyMinutes={choice.dailyMinutes}
+      onChange={(next) => {
+        setPaceOpen(true);
+        setChoice((current) => ({ ...current, ...next }));
+      }}
+      onValidity={setPaceValid}
+    />
+  ) : null;
 
   function update() {
     setSent(choice);
@@ -98,52 +123,77 @@ export function PlanPreview({
         </p>
       </div>
 
-      <div aria-live="polite">
+      {/* One short spoken update; the box itself holds input fields, so it is not a live region. */}
+      <p className="sr-only" aria-live="polite">
+        {noSections
+          ? NO_SECTIONS
+          : totals.fits
+            ? `This plan fits your time: ${totals.daysNeeded} of ${totals.daysAvailable} days.`
+            : `This plan does not fit: it needs ${totals.daysNeeded} days.`}
+      </p>
+      <div>
         {noSections ? (
           <p className="rounded-xl border border-destructive/50 bg-card p-4">{NO_SECTIONS}</p>
-        ) : totals.fits ? (
-          <p className="rounded-xl border bg-card p-4">
-            This plan fits your time: it needs {totals.daysNeeded} of your {totals.daysAvailable} days
-            {!changed && `, and finishes on ${dayLabel(preview.endDate)}`}.
-            <span className="mt-1 block text-sm text-muted-foreground">{DAYS_EXPLAINED}</span>
-          </p>
         ) : (
-          <div className="grid gap-3 rounded-xl border border-destructive/50 bg-card p-4">
-            <p className="font-medium">This plan does not fit your time.</p>
-            <p className="text-sm">
-              It needs {totals.daysNeeded} days and you chose {totals.daysAvailable}. Pick one way
-              to make it fit:
-            </p>
-            <p className="text-sm text-muted-foreground">{DAYS_EXPLAINED}</p>
-            <div className="flex flex-wrap gap-3">
-              {options?.extendToDays != null && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="lg"
-                  onClick={() => setChoice({ ...choice, durationDays: options.extendToDays! })}
-                >
-                  Make it {options.extendToDays} days
-                </Button>
-              )}
-              {options?.dailyMinutes != null && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="lg"
-                  onClick={() => setChoice({ ...choice, dailyMinutes: options.dailyMinutes! })}
-                >
-                  Study {formatDailyTime(options.dailyMinutes)} a day
-                </Button>
-              )}
-            </div>
-            {options?.extendToDays == null && options?.dailyMinutes == null && (
-              <p className="text-sm">
-                Neither a longer plan nor more daily time is enough, so leave out some sections
-                below or choose a shorter playlist.
+          // One box whether or not the plan fits, so the pace editor inside it keeps what the
+          // student typed when the plan starts to fit.
+          <div
+            className={`grid gap-3 rounded-xl border bg-card p-4 ${totals.fits ? "" : "border-destructive/50"}`}
+          >
+            {totals.fits ? (
+              <p>
+                This plan fits your time: it needs {totals.daysNeeded} of your {totals.daysAvailable} days
+                {!changed && `, and finishes on ${dayLabel(preview.endDate)}`}.
+                <span className="mt-1 block text-sm text-muted-foreground">{DAYS_EXPLAINED}</span>
               </p>
+            ) : (
+              <>
+                <p className="font-medium">This plan does not fit your time.</p>
+                <p className="text-sm">
+                  It needs {totals.daysNeeded} days and you chose {totals.daysAvailable}. Set your own
+                  pace below, or use a shortcut:
+                </p>
+                <p className="text-sm text-muted-foreground">{DAYS_EXPLAINED}</p>
+                <div className="flex flex-wrap gap-3">
+                  {options?.extendToDays != null && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="lg"
+                      onClick={() => {
+                      setPaceValid(true);
+                      setChoice({ ...choice, durationDays: options.extendToDays! });
+                    }}
+                    >
+                      Make it {options.extendToDays} days
+                    </Button>
+                  )}
+                  {options?.dailyMinutes != null && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="lg"
+                      onClick={() => {
+                      setPaceValid(true);
+                      setChoice({ ...choice, dailyMinutes: options.dailyMinutes! });
+                    }}
+                    >
+                      Study {formatDailyTime(options.dailyMinutes)} a day
+                    </Button>
+                  )}
+                </div>
+                {options?.extendToDays == null && options?.dailyMinutes == null && (
+                  <p className="text-sm">
+                    Neither a longer plan nor more daily time is enough, so leave out some sections
+                    below or choose a shorter playlist.
+                  </p>
+                )}
+              </>
             )}
-            <p className="text-sm text-muted-foreground">Or leave out sections you do not need, below.</p>
+            {pace}
+            {!totals.fits && (
+              <p className="text-sm text-muted-foreground">Or leave out sections you do not need, below.</p>
+            )}
           </div>
         )}
       </div>
@@ -224,7 +274,7 @@ export function PlanPreview({
             type="button"
             size="lg"
             className="justify-self-start"
-            disabled={busy || noSections}
+            disabled={busy || noSections || !paceOk}
             onClick={update}
           >
             {busy ? "Updating…" : "Update my plan"}
@@ -289,7 +339,7 @@ export function PlanPreview({
         <Button
           type="button"
           size="lg"
-          disabled={totals.fits !== true || busy || creating}
+          disabled={totals.fits !== true || !paceOk || busy || creating}
           aria-describedby="start-plan-help"
           onClick={() => onConfirm(choice)}
         >
@@ -298,11 +348,13 @@ export function PlanPreview({
         <p id="start-plan-help" className="text-sm text-muted-foreground">
           {noSections
             ? NO_SECTIONS
-            : totals.fits
-              ? changed
-                ? "Starting builds the plan with your latest choices."
-                : null
-              : "Choose one of the options above to make the plan fit, then you can start it."}
+            : !paceOk
+              ? "Fix the days or time a day above first."
+              : totals.fits
+                ? changed
+                  ? "Starting builds the plan with your latest choices."
+                  : null
+                : "Choose one of the options above to make the plan fit, then you can start it."}
         </p>
         <div aria-live="polite">
           {error && (
