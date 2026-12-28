@@ -13,7 +13,8 @@ import { LEVELS } from "./input";
 import type { LinkSummary } from "./link";
 import { LINK_PANEL_ID, LinkPanel, type LinkPlanChoice } from "./link-panel";
 import { createPlan, previewPlan, type PreviewState } from "./plan-actions";
-import { PlanPreview, type PreviewChange } from "./plan-preview";
+import { latestOnly, type PlanChoice } from "./choice";
+import { PlanPreview } from "./plan-preview";
 import { SuggestionList, isPoorSearch } from "./suggestion-list";
 
 const idle: SuggestState = { status: "idle" };
@@ -40,6 +41,7 @@ export function PlanForm({ blocked = false, needsTimezone = false }: { blocked?:
 
   const okPreview = preview?.status === "ok" ? preview : null;
   const linkInput = useRef<HTMLInputElement>(null);
+  const previewRequests = useRef(latestOnly());
 
   function focusLink() {
     document.getElementById(LINK_PANEL_ID)?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -73,11 +75,22 @@ export function PlanForm({ blocked = false, needsTimezone = false }: { blocked?:
       (state.status === "ok" && (state.suggestions.length === 0 || isPoorSearch(state.suggestions))) ||
       (state.status === "ok" && state.searchesLeft === 0));
 
-  function showPreview(request: Record<string, unknown>) {
+  /**
+   * Asks the server for a preview. Only the newest request may update the screen, so a slow
+   * older reply cannot bring back an earlier choice. `keepOnError`: an "Update my plan" that
+   * fails keeps the current preview and the student's choices, and shows the message there.
+   */
+  function showPreview(request: Record<string, unknown>, keepOnError = false) {
     setCreateError("");
+    const ticket = previewRequests.current.start();
     startPreview(async () => {
       await timezoneSaved();
       const next = await previewPlan(request);
+      if (!previewRequests.current.isLatest(ticket)) return;
+      if (keepOnError && next.status === "error") {
+        setCreateError(next.message);
+        return;
+      }
       // The AI note comes with the first preview only; keep it while the student adjusts.
       setPreview((previous) =>
         next.status === "ok" && !next.aiNote && previous?.status === "ok" && previous.aiNote
@@ -93,18 +106,20 @@ export function PlanForm({ blocked = false, needsTimezone = false }: { blocked?:
     showPreview({ ...state.input, playlistId });
   }
 
-  function change(patch: PreviewChange) {
+  /** "Update my plan": the server rebuilds the day-by-day plan for the choice in the browser. No AI call. */
+  function update(choice: PlanChoice) {
     if (!okPreview) return;
-    showPreview({ ...okPreview.request, ...patch });
+    showPreview({ ...okPreview.request, ...choice }, true);
   }
 
-  function confirm() {
+  /** "Start this plan" with the choice in the browser; the server builds and checks it again. */
+  function confirm(choice: PlanChoice) {
     if (!okPreview) return;
     setCreateError("");
     startCreate(async () => {
       // On success the server redirects to the dashboard; only a failure comes back.
       await timezoneSaved();
-      const result = await createPlan(okPreview.request);
+      const result = await createPlan({ ...okPreview.request, ...choice });
       if (result) setCreateError(result.message);
     });
   }
@@ -225,11 +240,13 @@ export function PlanForm({ blocked = false, needsTimezone = false }: { blocked?:
 
       {okPreview && (
         <PlanPreview
+          // A different playlist or section list starts with fresh choices.
+          key={`${okPreview.playlist.id}:${okPreview.request.sections.map((s) => s.videoIds[0]).join(",")}`}
           state={okPreview}
           busy={loadingPreview}
           creating={creating}
           error={createError}
-          onChange={change}
+          onUpdate={update}
           onConfirm={confirm}
         />
       )}

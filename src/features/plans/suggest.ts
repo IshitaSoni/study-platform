@@ -5,7 +5,7 @@ import { rankSchema } from "@/server/ai/schemas";
 import { PlaylistTooLargeError, type Cache, type PlaylistData, type PlaylistSearchResult } from "@/server/youtube/client";
 import type { PlanInput } from "./input";
 import { playlistScore } from "./rank";
-import { studyBudgetSeconds } from "./scheduler";
+import { daysNeededFor } from "./scheduler";
 
 const MAX_CANDIDATES = 8;
 const MAX_RESULTS = 5;
@@ -120,12 +120,16 @@ export async function suggestPlaylists(
   });
 
   const judged = new Map(ranking.ranked.map((entry) => [entry.playlistId, entry]));
-  const budgetSec = studyBudgetSeconds(input.durationDays, input.dailyMinutes);
 
   const suggestions: Suggestion[] = [];
   for (const playlist of playlists) {
     const verdict = judged.get(playlist.id);
     if (!verdict) continue;
+    // The planner's own count of days, so "Fits your time" agrees with the plan preview.
+    const daysNeeded = daysNeededFor(
+      playlist.videos.map((v) => v.durationSec),
+      input.dailyMinutes,
+    );
     suggestions.push({
       playlistId: playlist.id,
       title: playlist.title,
@@ -135,13 +139,13 @@ export async function suggestPlaylists(
       score: playlistScore({
         relevance: verdict.relevance,
         levelFit: verdict.levelFit,
-        totalSec: playlist.totalSec,
-        budgetSec,
+        daysNeeded,
+        durationDays: input.durationDays,
         ...qualitySignals(playlist),
       }),
       reason: verdict.reason,
       levelFit: verdict.levelFit,
-      fitsTime: playlist.totalSec <= budgetSec,
+      fitsTime: daysNeeded <= input.durationDays,
     });
   }
 

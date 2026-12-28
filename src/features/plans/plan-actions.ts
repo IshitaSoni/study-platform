@@ -29,8 +29,12 @@ export type PreviewState =
       /** What this preview is for, to send back unchanged when saving. */
       request: PlanRequest & { sections: SectionDraft[] };
       playlist: { id: string; title: string; channelTitle: string; videoCount: number };
-      /** Every proposed section, including any the student left out. */
-      proposed: { name: string; videoCount: number; seconds: number }[];
+      /**
+       * Every proposed section, including any the student left out. `videoSeconds` (lengths
+       * only, no titles or ids) lets the browser total a choice of sections without asking
+       * the server.
+       */
+      proposed: { name: string; videoCount: number; seconds: number; videoSeconds: number[] }[];
       preview: PlanPreviewData;
       /** Why the sections were split evenly, when the AI call failed. Only on the first preview. */
       aiNote?: string;
@@ -140,6 +144,7 @@ export async function previewPlan(raw: unknown): Promise<PreviewState> {
         name: s.name,
         videoCount: s.videoIds.length,
         seconds: s.videoIds.reduce((sum, id) => sum + (durations.get(id) ?? 0), 0),
+        videoSeconds: s.videoIds.map((id) => durations.get(id) ?? 0),
       })),
       preview: previewData(built),
       ...(aiMessage ? { aiNote: aiMessage } : {}),

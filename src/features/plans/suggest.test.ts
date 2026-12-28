@@ -84,12 +84,21 @@ describe("suggestPlaylists", () => {
 
   it("prefers a playlist that fits the time over one that is far too long", async () => {
     const { deps } = setup({
-      playlists: { SHORT: playlist("SHORT", 400), LONG: playlist("LONG", 2000) },
+      playlists: { SHORT: playlist("SHORT", 160), LONG: playlist("LONG", 2000) },
       reply: { ranked: [verdict("SHORT", 70), verdict("LONG", 70)] },
     });
     const result = await suggestPlaylists(deps, input);
     expect(result.map((s) => s.playlistId)).toEqual(["SHORT", "LONG"]);
     expect(result.map((s) => s.fitsTime)).toEqual([true, false]);
+  });
+
+  it("says 'fits your time' only when the planner's own count fits", async () => {
+    // 400 minutes as four 100-minute lectures at 1 h a day: each is split over 3 days, so
+    // 12 study days and a catch-up day, which is more than the 10 days chosen, although
+    // 400 minutes is less than 10 days x 48 minutes.
+    const { deps } = setup({ playlists: { A: playlist("A", 400) }, reply: { ranked: [verdict("A", 70)] } });
+    const result = await suggestPlaylists(deps, input);
+    expect(result[0].fitsTime).toBe(false);
   });
 
   it("ignores ids the model made up and drops playlists it did not rank", async () => {

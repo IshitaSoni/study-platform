@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ActivePlanNotice } from "./active-plan-notice";
 import { formatDuration, playlistUrl } from "./format";
-import { dailyTimeFromParts, splitDailyTime } from "./daily-time";
+import { DAYS_EXPLAINED, dailyTimeFromParts, splitDailyTime } from "./daily-time";
 import { DailyTimeInput } from "./daily-time-input";
 import { linkEstimate, linkPlanDefaults } from "./estimate";
 import { MAX_SUBJECT_LENGTH } from "./input";
@@ -144,7 +144,7 @@ function LinkSummaryCard({
   onShowPlan: (summary: LinkSummary, choice: LinkPlanChoice) => void;
   onUseDifferent: () => void;
 }) {
-  const defaults = linkPlanDefaults(summary.totalSec);
+  const defaults = linkPlanDefaults(summary.videoSeconds);
   const [subject, setSubject] = useState(summary.subject);
   const [durationDays, setDurationDays] = useState(defaults.durationDays);
   const [time, setTime] = useState(splitDailyTime(defaults.dailyMinutes));
@@ -153,6 +153,7 @@ function LinkSummaryCard({
   const estimate = linkEstimate({
     videoCount: summary.videoCount,
     totalSec: summary.totalSec,
+    videoSeconds: summary.videoSeconds,
     durationDays,
     dailyMinutes: daily.ok ? daily.minutes : null,
   });
@@ -218,6 +219,7 @@ function LinkSummaryCard({
 
         <div id="link-estimate" aria-live="polite" className="grid gap-1 text-sm">
           {estimate.line && <p>{estimate.line}</p>}
+          {estimate.line && <p className="text-muted-foreground">{DAYS_EXPLAINED}</p>}
           {estimate.warning && (
             <p className="flex gap-2 text-amber-800 dark:text-amber-300">
               <span aria-hidden="true">⚠</span>

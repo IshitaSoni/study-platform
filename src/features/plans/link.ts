@@ -11,6 +11,8 @@ export interface LinkSummary {
   channelTitle: string;
   videoCount: number;
   totalSec: number;
+  /** Each video's length in seconds, in playlist order (numbers only), for the days estimate. */
+  videoSeconds: number[];
   skipped: number;
   /** The suggested plan subject: the playlist title, tidied and cut to the subject limit. */
   subject: string;
@@ -70,6 +72,7 @@ export function linkSummary(playlist: PlaylistData): LinkSummary {
     channelTitle: playlist.channelTitle,
     videoCount: playlist.videos.length,
     totalSec: playlist.totalSec,
+    videoSeconds: playlist.videos.map((v) => v.durationSec),
     skipped: playlist.skipped,
     subject: subjectFromTitle(playlist.title),
   };

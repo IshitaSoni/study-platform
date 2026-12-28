@@ -1,5 +1,6 @@
 import { MAX_DAILY_MINUTES } from "./build-plan";
 import { formatDuration } from "./format";
+import { BUFFER_EVERY_N_DAYS, CAPACITY_FACTOR } from "./scheduler";
 
 /**
  * Daily study time is stored and sent as whole minutes. The form shows it as hours and
@@ -37,3 +38,8 @@ export function dailyTimeFromParts(hours: string, minutes: string): DailyTime {
   if (total > MAX_DAILY_MINUTES) return { ok: false, message: DAILY_TIME_TOO_LONG };
   return { ok: true, minutes: total };
 }
+
+/** How the days are counted, in plain words, from the scheduler's own settings. */
+export const DAYS_EXPLAINED =
+  `Days include a ${Math.round((1 - CAPACITY_FACTOR) * 100)}% buffer each day for pausing and notes, ` +
+  `and a catch-up day every ${BUFFER_EVERY_N_DAYS}th day. A video longer than a day's study time is split across days.`;

@@ -4,7 +4,8 @@ import { addDays, diffDays, type DateString } from '../../lib/dates'
  * Deterministic study scheduler. Pure functions only: no I/O, no LLM, no clock.
  *
  * Rules (see CLAUDE.md):
- * - Daily capacity = daily minutes x 0.8. The 20% slack covers pausing, note-taking and quizzes.
+ * - Daily capacity = daily minutes x 0.8 (`CAPACITY_FACTOR`), applied once, here only. The 20%
+ *   buffer covers pausing, note-taking and quizzes.
  * - Videos keep playlist order. A video is never split across days unless it is longer than one
  *   day's capacity, in which case it is split into consecutive parts on fresh days.
  * - Every 7th day (day 7, 14, ...) is a buffer/revision day with no new videos. A buffer day is
@@ -86,11 +87,6 @@ export function capacitySeconds(dailyMinutes: number): number {
   return Math.round(dailyMinutes * 60 * CAPACITY_FACTOR)
 }
 
-/** Total seconds of video a student can cover in `durationDays`, after buffer days. */
-export function studyBudgetSeconds(durationDays: number, dailyMinutes: number): number {
-  const bufferDays = Math.floor(durationDays / BUFFER_EVERY_N_DAYS)
-  return Math.max(0, durationDays - bufferDays) * capacitySeconds(dailyMinutes)
-}
 
 function isBufferDay(dayNumber: number): boolean {
   return dayNumber % BUFFER_EVERY_N_DAYS === 0
@@ -190,6 +186,45 @@ function placeVideos(input: ScheduleInput, capacity: number): DayPlan[] {
   return days
 }
 
+/** Fewest whole minutes a day, above `input.dailyMinutes`, at which the videos fit in `durationDays`. */
+function minutesToFit(input: ScheduleInput, durationDays: number): number | null {
+  for (let minutes = Math.floor(input.dailyMinutes) + 1; minutes <= MAX_DAILY_MINUTES_SEARCH; minutes++) {
+    if (placeVideos(input, capacitySeconds(minutes)).length <= durationDays) return minutes
+  }
+  return null
+}
+
+/** Videos as lengths only, in playlist order. Where they fall on days does not depend on sections. */
+function lengthsInput(videoSeconds: readonly number[], dailyMinutes: number): ScheduleInput {
+  const videos = videoSeconds.filter((s) => s > 0).map((durationSec, i) => ({ id: `v${i}`, durationSec }))
+  return {
+    videos,
+    sections: [{ key: 'all', name: 'All', videoIds: videos.map((v) => v.id) }],
+    startDate: '2000-01-01',
+    durationDays: 1,
+    dailyMinutes,
+  }
+}
+
+/**
+ * THE number of days a list of videos needs at `dailyMinutes` a day: the 20% buffer, a
+ * catch-up day every 7th day, long videos split across days, whole videos otherwise. It is
+ * the same count the scheduler gives a plan, so the live estimate, the suggested duration,
+ * "fits your time" and the quick fixes all agree. Lengths in seconds, in playlist order.
+ */
+export function daysNeededFor(videoSeconds: readonly number[], dailyMinutes: number): number {
+  const input = lengthsInput(videoSeconds, dailyMinutes)
+  if (input.videos.length === 0) return 0
+  return placeVideos(input, capacitySeconds(dailyMinutes)).length
+}
+
+/** Fewest whole minutes a day, above `dailyMinutes`, that fit the videos in `durationDays`; null if none up to 24 h. */
+export function dailyMinutesToFit(videoSeconds: readonly number[], durationDays: number, dailyMinutes: number): number | null {
+  const input = lengthsInput(videoSeconds, dailyMinutes)
+  if (input.videos.length === 0) return null
+  return minutesToFit(input, durationDays)
+}
+
 function scheduleFor(input: ScheduleInput): Schedule {
   const days = placeVideos(input, capacitySeconds(input.dailyMinutes))
   const totalSeconds = input.videos.reduce((sum, v) => sum + v.durationSec, 0)
@@ -197,14 +232,7 @@ function scheduleFor(input: ScheduleInput): Schedule {
 
   let shortfall: Shortfall | null = null
   if (!fits) {
-    let required: number | null = null
-    for (let minutes = Math.floor(input.dailyMinutes) + 1; minutes <= MAX_DAILY_MINUTES_SEARCH; minutes++) {
-      if (placeVideos(input, capacitySeconds(minutes)).length <= input.durationDays) {
-        required = minutes
-        break
-      }
-    }
-    shortfall = { extraDaysNeeded: days.length - input.durationDays, requiredDailyMinutes: required }
+    shortfall = { extraDaysNeeded: days.length - input.durationDays, requiredDailyMinutes: minutesToFit(input, input.durationDays) }
   }
 
   return { days, daysAvailable: input.durationDays, daysNeeded: days.length, fits, totalSeconds, shortfall }

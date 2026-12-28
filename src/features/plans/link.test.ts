@@ -58,6 +58,7 @@ describe("checking a pasted playlist link", () => {
         channelTitle: "Some Channel",
         videoCount: 1,
         totalSec: 600,
+        videoSeconds: [600],
         skipped: 2,
         subject: "Linear Algebra Course",
       },
