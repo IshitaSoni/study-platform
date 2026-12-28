@@ -6,6 +6,7 @@ import { selectionTotals } from "./build-plan";
 import { choiceOf, clearAll, sameChoice, selectAll, toggleSection, type PlanChoice } from "./choice";
 import { DAYS_EXPLAINED, formatDailyTime } from "./daily-time";
 import { formatDuration, playlistUrl } from "./format";
+import { paceCards, type Pace } from "./pace";
 import { PaceEditor } from "./pace-editor";
 import type { PreviewState } from "./plan-actions";
 
@@ -54,8 +55,12 @@ export function PlanPreview({
   const [choice, setChoice] = useState<PlanChoice>(serverChoice);
   const [syncedRequest, setSyncedRequest] = useState(request);
   const [sent, setSent] = useState<PlanChoice | null>(null);
+  // The days and time a day the student asked for, kept visible with a way back to them. A
+  // new request from the form (not an "Update my plan") replaces it.
+  const [original, setOriginal] = useState<Pace>({ durationDays: request.durationDays, dailyMinutes: request.dailyMinutes });
   if (syncedRequest !== request) {
     setSyncedRequest(request);
+    if (sent === null) setOriginal({ durationDays: request.durationDays, dailyMinutes: request.dailyMinutes });
     if (sent === null || sameChoice(choice, sent)) setChoice(serverChoice);
     setSent(null);
   }
@@ -65,32 +70,24 @@ export function PlanPreview({
   const changed = !sameChoice(choice, serverChoice);
   const skipped = new Set(choice.skipped);
   const days = showAll ? preview.days : preview.days.slice(0, SHOWN_DAYS);
-  const options = totals.options;
   const noSections = totals.fits === null;
   // The chosen sections' video lengths, for the pace editor.
   const keptSeconds = useMemo(
     () => proposed.flatMap((s, i) => (choice.skipped.includes(i) ? [] : s.videoSeconds)),
     [proposed, choice.skipped],
   );
-  // Once the student uses the pace editor it stays open, even after the plan fits.
-  const [paceOpen, setPaceOpen] = useState(false);
   // False while the pace editor holds a value that cannot be used.
   const [paceValid, setPaceValid] = useState(true);
-  const showPace = !noSections && (totals.fits === false || paceOpen);
-  const paceOk = !showPace || paceValid;
-  const pace = showPace ? (
-    <PaceEditor
-      videoSeconds={keptSeconds}
-      startDate={preview.days[0].date}
-      durationDays={choice.durationDays}
-      dailyMinutes={choice.dailyMinutes}
-      onChange={(next) => {
-        setPaceOpen(true);
-        setChoice((current) => ({ ...current, ...next }));
-      }}
-      onValidity={setPaceValid}
-    />
-  ) : null;
+  const paceOk = noSections || paceValid;
+  const pace = { durationDays: choice.durationDays, dailyMinutes: choice.dailyMinutes };
+  const cards = useMemo(() => paceCards(keptSeconds, original), [keptSeconds, original]);
+  const startDate = preview.days[0].date;
+  const atOriginal = pace.durationDays === original.durationDays && pace.dailyMinutes === original.dailyMinutes;
+
+  function applyPace(next: Pace) {
+    setPaceValid(true);
+    setChoice((current) => ({ ...current, ...next }));
+  }
 
   function update() {
     setSent(choice);
@@ -131,72 +128,97 @@ export function PlanPreview({
             ? `This plan fits your time: ${totals.daysNeeded} of ${totals.daysAvailable} days.`
             : `This plan does not fit: it needs ${totals.daysNeeded} days.`}
       </p>
-      <div>
-        {noSections ? (
-          <p className="rounded-xl border border-destructive/50 bg-card p-4">{NO_SECTIONS}</p>
-        ) : (
-          // One box whether or not the plan fits, so the pace editor inside it keeps what the
-          // student typed when the plan starts to fit.
-          <div
-            className={`grid gap-3 rounded-xl border bg-card p-4 ${totals.fits ? "" : "border-destructive/50"}`}
-          >
-            {totals.fits ? (
+      {noSections ? (
+        <p className="rounded-xl border border-destructive/50 bg-card p-4">{NO_SECTIONS}</p>
+      ) : (
+        // One box whether or not the plan fits, so the editor keeps what the student typed.
+        <section
+          aria-labelledby="pace-heading"
+          className={`grid gap-4 rounded-xl border bg-card p-4 sm:p-5 ${totals.fits ? "" : "border-destructive/60"}`}
+        >
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+            <h3 id="pace-heading" className="font-medium">
+              Your pace
+            </h3>
+            <p className="text-sm text-muted-foreground">
+              You asked for {original.durationDays} days at {formatDailyTime(original.dailyMinutes)} a day.
+              {!atOriginal && (
+                <>
+                  {" "}
+                  <button
+                    type="button"
+                    className="rounded underline underline-offset-4 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+                    onClick={() => applyPace(original)}
+                  >
+                    Reset to my original numbers
+                  </button>
+                </>
+              )}
+            </p>
+          </div>
+
+          {!cards.fits && (
+            <div className="grid gap-3">
               <p>
-                This plan fits your time: it needs {totals.daysNeeded} of your {totals.daysAvailable} days
-                {!changed && `, and finishes on ${dayLabel(preview.endDate)}`}.
-                <span className="mt-1 block text-sm text-muted-foreground">{DAYS_EXPLAINED}</span>
+                {original.durationDays} days at {formatDailyTime(original.dailyMinutes)} a day does not fit.
+                {cards.keepDays || cards.keepTime ? " Pick one, or set your own below." : ""}
               </p>
-            ) : (
-              <>
-                <p className="font-medium">This plan does not fit your time.</p>
-                <p className="text-sm">
-                  It needs {totals.daysNeeded} days and you chose {totals.daysAvailable}. Set your own
-                  pace below, or use a shortcut:
-                </p>
-                <p className="text-sm text-muted-foreground">{DAYS_EXPLAINED}</p>
-                <div className="flex flex-wrap gap-3">
-                  {options?.extendToDays != null && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="lg"
-                      onClick={() => {
-                      setPaceValid(true);
-                      setChoice({ ...choice, durationDays: options.extendToDays! });
-                    }}
-                    >
-                      Make it {options.extendToDays} days
-                    </Button>
-                  )}
-                  {options?.dailyMinutes != null && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="lg"
-                      onClick={() => {
-                      setPaceValid(true);
-                      setChoice({ ...choice, dailyMinutes: options.dailyMinutes! });
-                    }}
-                    >
-                      Study {formatDailyTime(options.dailyMinutes)} a day
-                    </Button>
+              {(cards.keepDays || cards.keepTime) && (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {[cards.keepDays, cards.keepTime].map((card, i) =>
+                    card ? (
+                      <button
+                        key={i}
+                        type="button"
+                        aria-pressed={card.durationDays === pace.durationDays && card.dailyMinutes === pace.dailyMinutes}
+                        onClick={() => applyPace(card)}
+                        className="grid min-h-16 content-start gap-1 rounded-lg border p-3 text-left outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:border-2 aria-pressed:border-primary"
+                      >
+                        <span className="font-medium break-words">
+                          For {card.durationDays} days at {formatDailyTime(card.dailyMinutes)} a day
+                        </span>
+                        <span className="text-sm text-muted-foreground">
+                          {i === 0 ? "Keeps your days" : "Keeps your time a day"} · starting {dayLabel(startDate)}
+                        </span>
+                      </button>
+                    ) : null,
                   )}
                 </div>
-                {options?.extendToDays == null && options?.dailyMinutes == null && (
-                  <p className="text-sm">
-                    Neither a longer plan nor more daily time is enough, so leave out some sections
-                    below or choose a shorter playlist.
-                  </p>
-                )}
+              )}
+              {!cards.keepDays && !cards.keepTime && (
+                <p className="text-sm">
+                  Even 10 h a day or a whole year is not enough, so leave out some sections below or
+                  choose a shorter playlist.
+                </p>
+              )}
+            </div>
+          )}
+
+          <p className={totals.fits ? "" : "text-destructive"}>
+            {totals.fits ? (
+              <>
+                <span aria-hidden="true">✓ </span>This plan fits your time: it needs {totals.daysNeeded} of your{" "}
+                {totals.daysAvailable} days.
+              </>
+            ) : (
+              <>
+                {atOriginal ? "Your numbers need" : "This pace needs"} {totals.daysNeeded} days, more than the{" "}
+                {totals.daysAvailable} you chose.
               </>
             )}
-            {pace}
-            {!totals.fits && (
-              <p className="text-sm text-muted-foreground">Or leave out sections you do not need, below.</p>
-            )}
-          </div>
-        )}
-      </div>
+            <span className="mt-1 block text-sm text-muted-foreground">{DAYS_EXPLAINED}</span>
+          </p>
+
+          {!cards.fits && (cards.keepDays || cards.keepTime) && <p className="text-sm font-medium">Or set your own:</p>}
+          <PaceEditor
+            videoSeconds={keptSeconds}
+            startDate={startDate}
+            pace={pace}
+            onChange={applyPace}
+            onValidity={setPaceValid}
+          />
+        </section>
+      )}
 
       {!state.request.namedByAi && (
         <p className="text-sm text-muted-foreground">
@@ -267,8 +289,7 @@ export function PlanPreview({
       {changed && (
         <div className="grid gap-2 rounded-xl border bg-card p-4">
           <p className="text-sm">
-            Your choices have changed. The sections and days below are still for your earlier
-            choices until you update the plan.
+            Your choices have changed. Press Update my plan to refresh the days below.
           </p>
           <Button
             type="button"
@@ -284,6 +305,11 @@ export function PlanPreview({
 
       <div className="grid gap-2">
         <h3 className="font-medium">Sections and quizzes</h3>
+        {changed && (
+          <p className="text-sm text-amber-800 dark:text-amber-300">
+            <span aria-hidden="true">⚠ </span>Out of date: press Update my plan to refresh this.
+          </p>
+        )}
         <ol className="grid gap-2">
           {preview.sections.map((section, index) => (
             <li key={index} className="rounded-lg border p-3">
@@ -299,6 +325,11 @@ export function PlanPreview({
 
       <div className="grid gap-2">
         <h3 className="font-medium">Day by day</h3>
+        {changed && (
+          <p className="text-sm text-amber-800 dark:text-amber-300">
+            <span aria-hidden="true">⚠ </span>Out of date: press Update my plan to refresh this.
+          </p>
+        )}
         <ol className="grid gap-2">
           {days.map((day) => (
             <li key={day.dayNumber} className="rounded-lg border p-3">
