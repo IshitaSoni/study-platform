@@ -9,9 +9,10 @@ export interface RankInput {
   /** 0-100, from the LLM. */
   relevance: number
   levelFit: LevelFit
-  totalSec: number
-  /** Seconds of video the student can cover in the plan (see studyBudgetSeconds). */
-  budgetSec: number
+  /** Days the playlist needs at the student's daily time (`daysNeededFor`, the planner's own count). */
+  daysNeeded: number
+  /** Days the student chose. */
+  durationDays: number
   /** likes / views, 0-1, when known. */
   likeRatio?: number
   viewCount?: number
@@ -19,10 +20,10 @@ export interface RankInput {
 
 const clamp = (value: number, min: number, max: number): number => Math.min(Math.max(value, min), max)
 
-/** 1 when the playlist fits the budget; falls to 0 at twice the budget; mildly penalises very short ones. */
-export function durationFit(totalSec: number, budgetSec: number): number {
-  if (budgetSec <= 0) return 0
-  const ratio = totalSec / budgetSec
+/** 1 when the playlist fits the chosen days; falls to 0 at twice the days; mildly penalises very short ones. */
+export function durationFit(daysNeeded: number, durationDays: number): number {
+  if (durationDays <= 0) return 0
+  const ratio = daysNeeded / durationDays
   if (ratio <= 1) return Math.max(0.3, Math.sqrt(ratio))
   return Math.max(0, 1 - (ratio - 1))
 }
@@ -41,7 +42,7 @@ export function qualityScore(likeRatio?: number, viewCount?: number): number {
 export function playlistScore(input: RankInput): number {
   const score =
     45 * (clamp(input.relevance, 0, 100) / 100) +
-    25 * durationFit(input.totalSec, input.budgetSec) +
+    25 * durationFit(input.daysNeeded, input.durationDays) +
     15 * LEVEL_SCORE[input.levelFit] +
     15 * qualityScore(input.likeRatio, input.viewCount)
   return Math.round(score * 10) / 10

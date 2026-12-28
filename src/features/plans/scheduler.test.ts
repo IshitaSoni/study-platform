@@ -3,7 +3,8 @@ import {
   buildSchedule,
   capacitySeconds,
   rebalanceSchedule,
-  studyBudgetSeconds,
+  daysNeededFor,
+  dailyMinutesToFit,
   type ScheduleInput,
   type ScheduleSection,
   type ScheduleVideo,
@@ -36,10 +37,39 @@ describe('capacity', () => {
     expect(capacitySeconds(90)).toBe(4320)
   })
 
-  it('budget skips buffer days', () => {
-    // 30 days contain 4 buffer days (7, 14, 21, 28) -> 26 study days
-    expect(studyBudgetSeconds(30, 60)).toBe(26 * 2880)
-    expect(studyBudgetSeconds(6, 60)).toBe(6 * 2880)
+})
+
+describe('daysNeededFor: the one count of days', () => {
+  it('matches buildSchedule, catch-up days included', () => {
+    const videos = makeVideos(40, 25)
+    const schedule = buildSchedule({ ...input(videos), durationDays: 365 })
+    expect(daysNeededFor(videos.map((v) => v.durationSec), 60)).toBe(schedule.daysNeeded)
+  })
+
+  it('gives each part of a long video its own day, so it needs more than total / capacity', () => {
+    // Ten 70-minute videos at 1 h a day (48 min usable): each becomes 48 + 22 min on two days.
+    const lengths = Array.from({ length: 10 }, () => 70 * 60)
+    // Packed end to end, 700 min / 48 = 15 study days; split per video, 20 study days
+    // plus catch-up days 7, 14 and 21 = 23 days.
+    expect(daysNeededFor(lengths, 60)).toBe(23)
+  })
+
+  it('applies the 20% buffer once', () => {
+    // One 48-minute video at 1 h a day: exactly one day (not 48 / 0.64 = 75 min).
+    expect(daysNeededFor([48 * 60], 60)).toBe(1)
+    expect(daysNeededFor([48 * 60 + 1], 60)).toBe(2)
+  })
+
+  it('finds the daily time that fits, checked with the same count', () => {
+    const lengths = Array.from({ length: 30 }, (_, i) => (20 + (i % 7) * 9) * 60)
+    const minutes = dailyMinutesToFit(lengths, 10, 30)
+    expect(minutes).not.toBeNull()
+    expect(daysNeededFor(lengths, minutes!)).toBeLessThanOrEqual(10)
+    expect(daysNeededFor(lengths, minutes! - 1)).toBeGreaterThan(10)
+  })
+
+  it('is 0 for no videos', () => {
+    expect(daysNeededFor([], 60)).toBe(0)
   })
 })
 

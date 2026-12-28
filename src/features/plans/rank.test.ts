@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { durationFit, playlistScore, qualityScore } from './rank'
-import { studyBudgetSeconds } from './scheduler'
 
-const budget = studyBudgetSeconds(30, 60) // 26 study days x 48 minutes
+const budget = 30 // days chosen
 
 describe('durationFit', () => {
   it('is 1 when the playlist exactly fits and 0 at twice the budget', () => {
@@ -37,11 +36,11 @@ describe('qualityScore', () => {
 })
 
 describe('playlistScore', () => {
-  const base = { relevance: 80, levelFit: 'good' as const, totalSec: budget, budgetSec: budget }
+  const base = { relevance: 80, levelFit: 'good' as const, daysNeeded: budget, durationDays: budget }
 
   it('stays within 0 to 100', () => {
     const best = playlistScore({ ...base, relevance: 100, likeRatio: 1, viewCount: 1e9 })
-    const worst = playlistScore({ relevance: 0, levelFit: 'too_advanced', totalSec: budget * 5, budgetSec: budget, likeRatio: 0, viewCount: 1 })
+    const worst = playlistScore({ relevance: 0, levelFit: 'too_advanced', daysNeeded: budget * 5, durationDays: budget, likeRatio: 0, viewCount: 1 })
     expect(best).toBeLessThanOrEqual(100)
     expect(worst).toBeGreaterThanOrEqual(0)
     expect(best).toBeGreaterThan(worst)
@@ -52,7 +51,7 @@ describe('playlistScore', () => {
   })
 
   it('prefers a playlist that fits over one that is far too long', () => {
-    expect(playlistScore(base)).toBeGreaterThan(playlistScore({ ...base, totalSec: budget * 2 }))
+    expect(playlistScore(base)).toBeGreaterThan(playlistScore({ ...base, daysNeeded: budget * 2 }))
   })
 
   it('prefers the right level', () => {

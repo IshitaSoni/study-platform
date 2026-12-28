@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { selectionTotals } from "./build-plan";
 import { choiceOf, clearAll, sameChoice, selectAll, toggleSection, type PlanChoice } from "./choice";
-import { formatDailyTime } from "./daily-time";
+import { DAYS_EXPLAINED, formatDailyTime } from "./daily-time";
 import { formatDuration, playlistUrl } from "./format";
 import type { PreviewState } from "./plan-actions";
 
@@ -105,14 +105,16 @@ export function PlanPreview({
           <p className="rounded-xl border bg-card p-4">
             This plan fits your time: it needs {totals.daysNeeded} of your {totals.daysAvailable} days
             {!changed && `, and finishes on ${dayLabel(preview.endDate)}`}.
+            <span className="mt-1 block text-sm text-muted-foreground">{DAYS_EXPLAINED}</span>
           </p>
         ) : (
           <div className="grid gap-3 rounded-xl border border-destructive/50 bg-card p-4">
             <p className="font-medium">This plan does not fit your time.</p>
             <p className="text-sm">
-              It needs {totals.daysNeeded} days, including a catch-up day every 7th day, and you
-              chose {totals.daysAvailable}. Pick one way to make it fit:
+              It needs {totals.daysNeeded} days and you chose {totals.daysAvailable}. Pick one way
+              to make it fit:
             </p>
+            <p className="text-sm text-muted-foreground">{DAYS_EXPLAINED}</p>
             <div className="flex flex-wrap gap-3">
               {options?.extendToDays != null && (
                 <Button

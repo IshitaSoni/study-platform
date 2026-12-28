@@ -1,30 +1,35 @@
-import { MAX_DURATION_DAYS } from "./build-plan";
+import { MAX_DAILY_MINUTES, MAX_DURATION_DAYS } from "./build-plan";
 import { formatDailyTime } from "./daily-time";
 import { formatDuration } from "./format";
-import { studyBudgetSeconds } from "./scheduler";
+import { daysNeededFor } from "./scheduler";
 
 /**
- * Plain arithmetic for the pasted-playlist card, run in the browser as the student types:
- * no AI and no server call. Uses the scheduler's own rules (80% of the daily time, every 7th
- * day for review), so it agrees with the preview; the preview, which packs whole videos into
- * days, has the final word.
+ * The pasted-playlist card's live line and suggested duration, worked out in the browser as
+ * the student types: no AI and no server call. The days come from `daysNeededFor`, the same
+ * count the server's planner uses, so what is suggested here fits when the plan is built.
  */
 
 export const LINK_DEFAULT_MINUTES = 60;
+/** When an hour a day would take more than a year, the suggestion goes up in these steps. */
+const DEFAULT_MINUTES_STEP = 15;
 
-/** Fewest days that hold `totalSec` of video at `dailyMinutes` a day, or null past the longest plan. */
-export function daysNeeded(totalSec: number, dailyMinutes: number): number | null {
-  if (totalSec <= 0) return 1;
-  for (let days = 1; days <= MAX_DURATION_DAYS; days++) {
-    if (studyBudgetSeconds(days, dailyMinutes) >= totalSec) return days;
-  }
-  return null;
+/** Days the videos need at `dailyMinutes` a day, or null past the longest plan (365 days). */
+export function daysNeeded(videoSeconds: readonly number[], dailyMinutes: number): number | null {
+  const days = Math.max(1, daysNeededFor(videoSeconds, dailyMinutes));
+  return days <= MAX_DURATION_DAYS ? days : null;
 }
 
-/** Starting values for a pasted playlist: an hour a day, and the days that takes. No level is asked. */
-export function linkPlanDefaults(totalSec: number): { durationDays: string; dailyMinutes: number } {
-  const days = daysNeeded(totalSec, LINK_DEFAULT_MINUTES) ?? MAX_DURATION_DAYS;
-  return { durationDays: String(days), dailyMinutes: LINK_DEFAULT_MINUTES };
+/**
+ * Starting values for a pasted playlist: an hour a day and exactly the days that needs, so the
+ * suggestion always fits. If that is more than a year, the time a day goes up in 15-minute
+ * steps until it fits (up to 10 h); `fits` is false only when even that is not enough.
+ */
+export function linkPlanDefaults(videoSeconds: readonly number[]): { durationDays: string; dailyMinutes: number; fits: boolean } {
+  for (let minutes = LINK_DEFAULT_MINUTES; minutes <= MAX_DAILY_MINUTES; minutes += DEFAULT_MINUTES_STEP) {
+    const days = daysNeeded(videoSeconds, minutes);
+    if (days !== null) return { durationDays: String(days), dailyMinutes: minutes, fits: true };
+  }
+  return { durationDays: String(MAX_DURATION_DAYS), dailyMinutes: MAX_DAILY_MINUTES, fits: false };
 }
 
 function wholeNumber(value: string): number | null {
@@ -32,17 +37,19 @@ function wholeNumber(value: string): number | null {
 }
 
 export interface LinkEstimate {
-  /** "128 videos, 20 h 47 min: at 1 h 30 min a day that is about 20 days." Null until the time is valid. */
+  /** "128 videos, 20 h 47 min: at 1 h 30 min a day that is N days." Null until the time is valid. */
   line: string | null;
   /** Shown when the chosen days cannot hold the playlist, or the days are out of range. */
   warning: string | null;
-  /** Both numbers are in range, so "Show my plan" may be pressed. */
+  /** The days are in range, so "Show my plan" may be pressed. */
   valid: boolean;
 }
 
 export function linkEstimate(input: {
   videoCount: number;
   totalSec: number;
+  /** Each video's length in seconds, in playlist order. */
+  videoSeconds: readonly number[];
   durationDays: string;
   /** Whole minutes from the time fields, or null while they are not valid (they show their own message). */
   dailyMinutes: number | null;
@@ -53,11 +60,11 @@ export function linkEstimate(input: {
 
   if (minutes === null) return { line: null, warning: null, valid: false };
   const time = formatDailyTime(minutes);
-  const needed = daysNeeded(input.totalSec, minutes);
+  const needed = daysNeeded(input.videoSeconds, minutes);
   const line =
     needed === null
       ? `${videos}: at ${time} a day that is more than ${MAX_DURATION_DAYS} days.`
-      : `${videos}: at ${time} a day that is about ${needed} ${needed === 1 ? "day" : "days"}.`;
+      : `${videos}: at ${time} a day that is ${needed} ${needed === 1 ? "day" : "days"}.`;
 
   if (days === null || days < 1 || days > MAX_DURATION_DAYS) {
     return { line, warning: `Choose between 1 and ${MAX_DURATION_DAYS} days.`, valid: false };
@@ -72,7 +79,7 @@ export function linkEstimate(input: {
   if (days < needed) {
     return {
       line,
-      warning: `${days} ${days === 1 ? "day is" : "days are"} probably not enough. Choose about ${needed} days or more time a day, or leave out some sections in the next step.`,
+      warning: `${days} ${days === 1 ? "day is" : "days are"} not enough. Choose ${needed} days or more time a day, or leave out some sections in the next step.`,
       valid: true,
     };
   }
