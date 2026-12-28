@@ -1,6 +1,6 @@
 import { addDays } from "@/lib/dates";
 import { MAX_DAILY_MINUTES, MAX_DURATION_DAYS } from "./build-plan";
-import { MIN_DAILY_MINUTES, formatDailyTime } from "./daily-time";
+import { MIN_DAILY_MINUTES, dailyTimeFromParts, formatDailyTime } from "./daily-time";
 import { formatShortDate } from "./format";
 import { BUFFER_EVERY_N_DAYS, CAPACITY_FACTOR, daysNeededFor } from "./scheduler";
 
@@ -8,9 +8,6 @@ import { BUFFER_EVERY_N_DAYS, CAPACITY_FACTOR, daysNeededFor } from "./scheduler
  * The pace editor on the plan preview: days and time a day, each worked out from the other in
  * the browser with `daysNeededFor` (the planner's own count). No server or AI call.
  */
-
-/** Which field the student is holding steady; the other is worked out from it. */
-export type PaceMode = "keepTime" | "keepDays";
 
 /** Suggested times a day are whole multiples of this. */
 export const PACE_STEP_MINUTES = 5;
@@ -67,4 +64,53 @@ export function paceLine(videoSeconds: readonly number[], minutes: number, start
     `At ${formatDailyTime(minutes)} a day this plan takes ${days} ${days === 1 ? "day" : "days"}, finishing on ${finish}, ` +
     `including a catch-up day every ${BUFFER_EVERY_N_DAYS}th day and a ${Math.round((1 - CAPACITY_FACTOR) * 100)}% buffer.`
   );
+}
+
+export interface Pace {
+  durationDays: number;
+  dailyMinutes: number;
+}
+
+/** The student typed days: they stay as typed, and the time a day follows. */
+export function paceFromDays(videoSeconds: readonly number[], daysText: string): PaceResult<Pace> {
+  const days = parseDays(daysText);
+  if (!days.ok) return days;
+  const minutes = timeForDays(videoSeconds, days.value);
+  if (!minutes.ok) return minutes;
+  return { ok: true, value: { durationDays: days.value, dailyMinutes: minutes.value } };
+}
+
+/** The student typed a time a day: it stays as typed, and the days follow. */
+export function paceFromTime(videoSeconds: readonly number[], hours: string, minutes: string): PaceResult<Pace> {
+  const time = dailyTimeFromParts(hours, minutes);
+  if (!time.ok) return time;
+  const days = daysForTime(videoSeconds, time.minutes);
+  if (!days.ok) return days;
+  return { ok: true, value: { durationDays: days.value, dailyMinutes: time.minutes } };
+}
+
+/** Whether `pace` holds the videos: the planner's own count. */
+export function paceFits(videoSeconds: readonly number[], pace: Pace): boolean {
+  return Math.max(1, daysNeededFor(videoSeconds, pace.dailyMinutes)) <= pace.durationDays;
+}
+
+export interface PaceCards {
+  /** The student's own numbers already fit: no cards. */
+  fits: boolean;
+  /** Same days, time a day raised to what fits. Null when even 10 h a day is not enough. */
+  keepDays: Pace | null;
+  /** Same time a day, days raised to what fits. Null when it would take more than a year. */
+  keepTime: Pace | null;
+}
+
+/** The two choices offered when the student's own numbers do not fit. */
+export function paceCards(videoSeconds: readonly number[], original: Pace): PaceCards {
+  if (paceFits(videoSeconds, original)) return { fits: true, keepDays: null, keepTime: null };
+  const time = timeForDays(videoSeconds, original.durationDays);
+  const days = daysForTime(videoSeconds, original.dailyMinutes);
+  return {
+    fits: false,
+    keepDays: time.ok ? { durationDays: original.durationDays, dailyMinutes: time.value } : null,
+    keepTime: days.ok ? { durationDays: days.value, dailyMinutes: original.dailyMinutes } : null,
+  };
 }

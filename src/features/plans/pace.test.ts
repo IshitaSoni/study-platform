@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildPlan, previewData } from "./build-plan";
-import { daysForTime, paceLine, parseDays, timeForDays } from "./pace";
+import { daysForTime, paceCards, paceFits, paceFromDays, paceFromTime, paceLine, parseDays, timeForDays } from "./pace";
+import { choiceOf } from "./choice";
 import { daysNeededFor } from "./scheduler";
 
 const M = 60;
@@ -105,5 +106,78 @@ describe("messages and the plain line", () => {
       "At 1 h a day this plan takes 13 days, finishing on Sat 16 Jan, including a catch-up day every 7th day and a 20% buffer.",
     );
     expect(paceLine(lengths, 135, "2027-01-04")).toContain("At 2 h 15 min a day");
+  });
+});
+
+describe("the two cards", () => {
+  for (const p of playlists) {
+    for (const original of [
+      { durationDays: 30, dailyMinutes: 90 },
+      { durationDays: 10, dailyMinutes: 60 },
+      { durationDays: 60, dailyMinutes: 30 },
+      { durationDays: 3, dailyMinutes: 240 },
+    ]) {
+      it(`${p.name}: ${original.durationDays} days at ${original.dailyMinutes} min`, () => {
+        const cards = paceCards(p.lengths, original);
+        expect(cards.fits).toBe(fits(p, original.durationDays, original.dailyMinutes));
+        if (cards.fits) return expect([cards.keepDays, cards.keepTime]).toEqual([null, null]);
+        if (cards.keepDays) {
+          expect(cards.keepDays.durationDays).toBe(original.durationDays);
+          expect(fits(p, cards.keepDays.durationDays, cards.keepDays.dailyMinutes)).toBe(true);
+        }
+        if (cards.keepTime) {
+          expect(cards.keepTime.dailyMinutes).toBe(original.dailyMinutes);
+          expect(fits(p, cards.keepTime.durationDays, cards.keepTime.dailyMinutes)).toBe(true);
+        }
+      });
+    }
+  }
+
+  it("leaves out a card that cannot fit", () => {
+    const huge = Array.from({ length: 300 }, () => 10 * 60 * M);
+    expect(paceCards(huge, { durationDays: 5, dailyMinutes: 10 })).toEqual({ fits: false, keepDays: null, keepTime: null });
+  });
+});
+
+describe("typing in the editor", () => {
+  const p = playlists[0];
+
+  it("typing days keeps the days and updates the time", () => {
+    const result = paceFromDays(p.lengths, "45");
+    expect(result.ok && result.value.durationDays).toBe(45);
+    expect(result.ok && paceFits(p.lengths, result.value)).toBe(true);
+    expect(result.ok && fits(p, 45, result.value.dailyMinutes)).toBe(true);
+  });
+
+  it("typing a time keeps the time and updates the days", () => {
+    const result = paceFromTime(p.lengths, "2", "40");
+    expect(result.ok && result.value.dailyMinutes).toBe(160);
+    expect(result.ok && fits(p, result.value.durationDays, 160)).toBe(true);
+  });
+
+  it("refuses values out of range with a message", () => {
+    expect(paceFromDays(p.lengths, "0")).toEqual({ ok: false, message: "Choose between 1 and 365 days." });
+    expect(paceFromTime(p.lengths, "0", "0")).toEqual({ ok: false, message: "Enter your study time a day, at least 10 min." });
+    expect(paceFromTime(p.lengths, "11", "0")).toEqual({ ok: false, message: "Choose 10 h a day or less." });
+  });
+
+  it("alternating fields never ends in a plan that does not fit", () => {
+    let pace = { durationDays: 30, dailyMinutes: 90 };
+    for (const step of ["t:2:40", "d:45", "t:1:15", "d:200", "t:4:0", "d:20"]) {
+      const [kind, a, b] = step.split(":");
+      const next = kind === "d" ? paceFromDays(p.lengths, a) : paceFromTime(p.lengths, a, b);
+      if (!next.ok) continue;
+      pace = next.value;
+      expect(fits(p, pace.durationDays, pace.dailyMinutes)).toBe(true);
+    }
+  });
+});
+
+describe("reset to the original numbers", () => {
+  it("brings back the original days and time and keeps the chosen sections", () => {
+    const original = { durationDays: 30, dailyMinutes: 90 };
+    const edited = choiceOf({ skipped: [2], durationDays: 45, dailyMinutes: 160 });
+    const reset = { ...edited, ...original };
+    expect(reset).toEqual({ skipped: [2], durationDays: 30, dailyMinutes: 90 });
   });
 });
